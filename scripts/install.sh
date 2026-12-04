@@ -22,5 +22,5 @@ Installed. To enable the keyboard:
   1. Open Settings → System → Languages → On-screen keyboard → Manage keyboards
   2. Turn on "Scicom Keyboard"
   3. Open Scicom Keyboard once to allow the microphone, pick a dictation mode and download the model
-  4. In any text field, switch to Scicom Keyboard and hold the Hold to talk bar while speaking
+  4. In any text field, switch to Scicom Keyboard and hold the Hold to talk button while speaking
 NEXT

@@ -124,7 +124,6 @@ class KeyboardView @JvmOverloads constructor(
     private val accentColor = context.getColor(R.color.accent)
     private val accentPressed = context.getColor(R.color.brand_pressed)
     private val recordingColor = context.getColor(R.color.recording)
-    private val recordingTextColor = context.getColor(R.color.recording_text)
     private val onAccentColor = context.getColor(R.color.on_brand)
     private val borderColor = context.getColor(R.color.key_border)
     private val specialBorderColor = context.getColor(R.color.key_special_border)
@@ -137,11 +136,6 @@ class KeyboardView @JvmOverloads constructor(
         strokeWidth = density
     }
     private val toolbarPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val toolbarBorderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        strokeWidth = density
-        color = borderColor
-    }
     private val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = recordingColor
     }
@@ -187,8 +181,9 @@ class KeyboardView @JvmOverloads constructor(
     private var repeatKey: Key? = null
 
     private var toolbarHeight = 0f
-    private val voiceBarRect = RectF()
-    private val voiceBarHitRect = RectF()
+    private val matrixKeyRect = RectF()
+    private val talkButtonRect = RectF()
+    private val talkButtonHitRect = RectF()
 
     private val deleteRepeat = object : Runnable {
         override fun run() {
@@ -205,7 +200,7 @@ class KeyboardView @JvmOverloads constructor(
         symbolRows = loadLayout(R.xml.keyboard_symbols)
         accessibilityHelper = object : ExploreByTouchHelper(this) {
             override fun getVirtualViewAt(x: Float, y: Float): Int {
-                if (voiceBarHitRect.contains(x, y)) return MIC_ID
+                if (talkButtonHitRect.contains(x, y)) return MIC_ID
                 val index = keyRects.indexOfFirst { (rect, key) ->
                     key.type != KeyType.SPACER && rect.contains(x, y)
                 }
@@ -233,7 +228,7 @@ class KeyboardView @JvmOverloads constructor(
                     node.contentDescription = context.getString(
                         if (recording) R.string.mic_stop else R.string.mic_start,
                     )
-                    node.setBoundsInParent(Rect().also { voiceBarHitRect.round(it) })
+                    node.setBoundsInParent(Rect().also { talkButtonHitRect.round(it) })
                     return
                 }
 
@@ -347,8 +342,18 @@ class KeyboardView @JvmOverloads constructor(
         // The bar scales with the keyboard, so the settings preview keeps the
         // same proportions instead of showing a full-size toolbar over toy keys.
         toolbarHeight = height * 0.19f
-        voiceBarRect.set(padding, padding, width - padding, toolbarHeight - padding)
-        voiceBarHitRect.set(0f, 0f, width.toFloat(), toolbarHeight)
+        hintPaint.textSize = toolbarHeight * 0.30f
+        val barTop = padding
+        val barBottom = toolbarHeight - padding
+        val barLeft = padding
+        val barRight = width - padding
+        val buttonWidth = hintPaint.measureText(
+            context.getString(R.string.keyboard_hint_hold),
+        ) + 32f * density
+        val buttonLeft = (barRight - buttonWidth).coerceAtLeast(barLeft + 1f)
+        talkButtonRect.set(buttonLeft, barTop, barRight, barBottom)
+        talkButtonHitRect.set(buttonLeft, 0f, barRight, toolbarHeight)
+        matrixKeyRect.set(barLeft, barTop, (buttonLeft - gap).coerceAtLeast(barLeft + 1f), barBottom)
 
         val contentTop = toolbarHeight + padding
         val contentHeight = height - contentTop - padding
@@ -396,44 +401,47 @@ class KeyboardView @JvmOverloads constructor(
     }
 
     private fun drawToolbar(canvas: Canvas) {
-        // The voice bar is a key like every other key: same fill, border and radius,
-        // inset by the keyboard gap instead of a full-width strip.
-        val barLeft = padding
-        val barTop = padding
-        val barRight = width - padding
-        val barBottom = toolbarHeight - padding
-        val pressed = holdingMic && !recording
-        toolbarPaint.color = if (pressed) activeBg else toolbarBg
-        canvas.drawRoundRect(barLeft, barTop, barRight, barBottom, radius, radius, toolbarPaint)
-        toolbarBorderPaint.color = if (pressed) pressedBorder else borderColor
-        canvas.drawRoundRect(barLeft, barTop, barRight, barBottom, radius, radius, toolbarBorderPaint)
+        // Two keys share the strip: a read-only dot-matrix display on the left,
+        // and a hug-content talk button on the right.
+        val active = holdingMic || recording
 
-        val hint = context.getString(
-            when {
-                recording -> R.string.keyboard_hint_listening
-                holdToTalk -> R.string.keyboard_hint_hold
-                else -> R.string.keyboard_hint_tap
-            },
+        toolbarPaint.color = toolbarBg
+        canvas.drawRoundRect(matrixKeyRect, radius, radius, toolbarPaint)
+        borderPaint.color = borderColor
+        canvas.drawRoundRect(matrixKeyRect, radius, radius, borderPaint)
+
+        toolbarPaint.color = if (active) activeBg else toolbarBg
+        canvas.drawRoundRect(talkButtonRect, radius, radius, toolbarPaint)
+        borderPaint.color = if (active) accentColor else borderColor
+        canvas.drawRoundRect(talkButtonRect, radius, radius, borderPaint)
+
+        val label = context.getString(
+            if (holdToTalk) R.string.keyboard_hint_hold else R.string.keyboard_hint_tap,
         )
         hintPaint.textSize = toolbarHeight * 0.30f
-        hintPaint.color = if (recording) recordingTextColor else mutedColor
-        hintPaint.textAlign = Paint.Align.RIGHT
-        val centerY = (barTop + barBottom) / 2f
-        val baseline = centerY - (hintPaint.descent() + hintPaint.ascent()) / 2f
-        canvas.drawText(hint, barRight - 10f * density, baseline, hintPaint)
+        hintPaint.textAlign = Paint.Align.CENTER
+        hintPaint.color = if (active) accentColor else mutedColor
+        val baseline = talkButtonRect.centerY() -
+            (hintPaint.descent() + hintPaint.ascent()) / 2f
+        canvas.drawText(label, talkButtonRect.centerX(), baseline, hintPaint)
 
-        if (recording) {
-            val side = toolbarHeight * MATRIX_DOT_SCALE
-            val dotGap = side * 0.5f
-            val matrixHeight = MATRIX_ROWS * side + (MATRIX_ROWS - 1) * dotGap
-            drawMatrix(
-                canvas,
-                barLeft + 10f * density,
-                centerY - matrixHeight / 2f,
-                side,
-                dotGap,
-            )
-        }
+        drawMatrixKey(canvas)
+    }
+
+    private fun drawMatrixKey(canvas: Canvas) {
+        val insetX = 10f * density
+        val insetY = 2f * density
+        val keyWidth = (matrixKeyRect.width() - 2 * insetX).coerceAtLeast(1f)
+        val keyHeight = (matrixKeyRect.height() - 2 * insetY).coerceAtLeast(1f)
+        val unitWidth = MATRIX_COLUMNS + (MATRIX_COLUMNS - 1) * 0.5f
+        val unitHeight = MATRIX_ROWS + (MATRIX_ROWS - 1) * 0.5f
+        val side = minOf(toolbarHeight * MATRIX_DOT_SCALE, keyWidth / unitWidth, keyHeight / unitHeight)
+        val dotGap = side * 0.5f
+        val matrixWidth = MATRIX_COLUMNS * side + (MATRIX_COLUMNS - 1) * dotGap
+        val matrixHeight = MATRIX_ROWS * side + (MATRIX_ROWS - 1) * dotGap
+        val left = matrixKeyRect.left + (matrixKeyRect.width() - matrixWidth) / 2f
+        val top = matrixKeyRect.top + (matrixKeyRect.height() - matrixHeight) / 2f
+        drawMatrixCells(canvas, left, top, side, dotGap)
     }
 
     /**
@@ -442,7 +450,7 @@ class KeyboardView @JvmOverloads constructor(
      * at 20% so the silhouette is always readable. Counts jitter at 25 Hz with a
      * monotone climb to the centre, so syllables ripple outward.
      */
-    private fun drawMatrix(canvas: Canvas, left: Float, top: Float, side: Float, gap: Float) {
+    private fun drawMatrixCells(canvas: Canvas, left: Float, top: Float, side: Float, gap: Float) {
         val counts = activeCounts(inputLevel, SystemClock.uptimeMillis() / 1000f)
         val step = side + gap
         for (column in 0 until MATRIX_COLUMNS) {
@@ -653,7 +661,7 @@ class KeyboardView @JvmOverloads constructor(
     override fun onTouchEvent(event: MotionEvent): Boolean {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                if (voiceBarHitRect.contains(event.x, event.y)) {
+                if (talkButtonHitRect.contains(event.x, event.y)) {
                     performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                     holdingMic = true
                     invalidate()
