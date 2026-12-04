@@ -346,8 +346,9 @@ class KeyboardView @JvmOverloads constructor(
         // same proportions instead of showing a full-size toolbar over toy keys.
         toolbarHeight = height * 0.19f
         hintPaint.textSize = toolbarHeight * 0.30f
-        val barTop = padding
-        val barBottom = toolbarHeight - padding
+        val voiceInsetY = toolbarHeight * 0.13f
+        val barTop = voiceInsetY
+        val barBottom = toolbarHeight - voiceInsetY
         val barLeft = padding
         val barRight = width - padding
         val buttonWidth = hintPaint.measureText(
