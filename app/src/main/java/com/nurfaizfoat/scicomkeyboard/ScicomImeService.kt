@@ -15,10 +15,12 @@ import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
 import android.view.KeyEvent
+import android.view.LayoutInflater
 import android.view.View
 import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
 import android.widget.FrameLayout
+import android.widget.TextView
 import android.widget.Toast
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -597,8 +599,14 @@ class ScicomImeService : InputMethodService(), KeyboardView.Listener {
         }.start()
     }
 
+    @Suppress("DEPRECATION") // Custom toast views are the only way to show the Scicom mark.
     private fun toast(message: String) {
-        Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
+        val view = LayoutInflater.from(this).inflate(R.layout.toast_scicom, null)
+        view.findViewById<TextView>(R.id.toast_text).text = message
+        Toast(this).apply {
+            duration = Toast.LENGTH_SHORT
+            setView(view)
+        }.show()
     }
 
     companion object {

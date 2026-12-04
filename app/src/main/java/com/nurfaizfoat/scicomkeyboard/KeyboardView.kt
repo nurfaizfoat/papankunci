@@ -123,7 +123,8 @@ class KeyboardView @JvmOverloads constructor(
     private val mutedColor = context.getColor(R.color.key_text_muted)
     private val accentColor = context.getColor(R.color.accent)
     private val accentPressed = context.getColor(R.color.brand_pressed)
-    private val recordColor = context.getColor(R.color.mic_recording)
+    private val recordingColor = context.getColor(R.color.recording)
+    private val recordingTextColor = context.getColor(R.color.recording_text)
     private val onAccentColor = context.getColor(R.color.on_brand)
     private val borderColor = context.getColor(R.color.key_border)
     private val specialBorderColor = context.getColor(R.color.key_special_border)
@@ -142,7 +143,7 @@ class KeyboardView @JvmOverloads constructor(
         color = borderColor
     }
     private val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = recordColor
+        color = recordingColor
     }
     private val matrixCapacities = intArrayOf(
         1, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 6, 6, 6, 5, 5, 4, 4, 3, 3, 2, 2, 1, 1, 1,
@@ -415,22 +416,23 @@ class KeyboardView @JvmOverloads constructor(
             },
         )
         hintPaint.textSize = toolbarHeight * 0.30f
-        hintPaint.color = if (recording) recordColor else mutedColor
+        hintPaint.color = if (recording) recordingTextColor else mutedColor
+        hintPaint.textAlign = Paint.Align.RIGHT
         val centerY = (barTop + barBottom) / 2f
         val baseline = centerY - (hintPaint.descent() + hintPaint.ascent()) / 2f
-        val hintX = barLeft + 10f * density
-        canvas.drawText(hint, hintX, baseline, hintPaint)
+        canvas.drawText(hint, barRight - 10f * density, baseline, hintPaint)
 
         if (recording) {
             val side = toolbarHeight * MATRIX_DOT_SCALE
             val dotGap = side * 0.5f
-            val matrixWidth = MATRIX_COLUMNS * side + (MATRIX_COLUMNS - 1) * dotGap
             val matrixHeight = MATRIX_ROWS * side + (MATRIX_ROWS - 1) * dotGap
-            val areaStart = hintX + hintPaint.measureText(hint) + 12f * density
-            val areaEnd = barRight - 10f * density
-            val matrixLeft = areaStart +
-                ((areaEnd - areaStart - matrixWidth).coerceAtLeast(0f) / 2f)
-            drawMatrix(canvas, matrixLeft, centerY - matrixHeight / 2f, side, dotGap)
+            drawMatrix(
+                canvas,
+                barLeft + 10f * density,
+                centerY - matrixHeight / 2f,
+                side,
+                dotGap,
+            )
         }
     }
 
