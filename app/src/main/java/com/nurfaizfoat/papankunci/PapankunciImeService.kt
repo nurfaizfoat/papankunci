@@ -1,4 +1,4 @@
-package com.nurfaizfoat.scicomkeyboard
+package com.nurfaizfoat.papankunci
 
 import android.Manifest
 import android.annotation.SuppressLint
@@ -36,13 +36,13 @@ import kotlin.math.sqrt
  *    whole clip with the more accurate v6 weights;
  *  - live keeps the old tap-to-start/tap-to-stop streaming behaviour.
  */
-class ScicomImeService : InputMethodService(), KeyboardView.Listener {
+class PapankunciImeService : InputMethodService(), KeyboardView.Listener {
 
     private lateinit var keyboard: KeyboardView
     private lateinit var inputRoot: FrameLayout
     private val mainHandler = Handler(Looper.getMainLooper())
 
-    private var streamingAsr: ScicomAsr? = null
+    private var streamingAsr: StreamingAsr? = null
     private var offlineAsr: OfflineAsr? = null
 
     /** Bumped when a capture starts and when it is cancelled; stale posts are dropped. */
@@ -328,10 +328,10 @@ class ScicomImeService : InputMethodService(), KeyboardView.Listener {
     ) {
         val chunks = ArrayList<ShortArray>()
         var total = 0
-        val limit = ScicomAsr.SAMPLE_RATE * MAX_PTT_SECONDS
+        val limit = StreamingAsr.SAMPLE_RATE * MAX_PTT_SECONDS
         try {
             record.startRecording()
-            val buffer = ShortArray(ScicomAsr.SAMPLE_RATE / 10) // 100 ms
+            val buffer = ShortArray(StreamingAsr.SAMPLE_RATE / 10) // 100 ms
             while (recording && mySession == session && total < limit) {
                 val read = record.read(buffer, 0, minOf(buffer.size, limit - total))
                 if (read <= 0) continue
@@ -425,7 +425,7 @@ class ScicomImeService : InputMethodService(), KeyboardView.Listener {
         }.start()
     }
 
-    private fun openLiveMic(recognizer: ScicomAsr, mySession: Int) {
+    private fun openLiveMic(recognizer: StreamingAsr, mySession: Int) {
         if (recording) return
         val record = openRecorder() ?: return
         val keepPunctuation = keepPunctuation()
@@ -438,7 +438,7 @@ class ScicomImeService : InputMethodService(), KeyboardView.Listener {
     /** Reads the microphone and pushes partials to the composing text. */
     private fun runLiveLoop(
         record: AudioRecord,
-        recognizer: ScicomAsr,
+        recognizer: StreamingAsr,
         keepPunctuation: Boolean,
         mySession: Int,
     ) {
@@ -446,7 +446,7 @@ class ScicomImeService : InputMethodService(), KeyboardView.Listener {
         try {
             stream = recognizer.createStream()
             record.startRecording()
-            val buffer = ShortArray(ScicomAsr.SAMPLE_RATE / 10) // 100 ms
+            val buffer = ShortArray(StreamingAsr.SAMPLE_RATE / 10) // 100 ms
             var lastPartial = ""
             while (recording && mySession == session) {
                 val read = record.read(buffer, 0, buffer.size)
@@ -507,7 +507,7 @@ class ScicomImeService : InputMethodService(), KeyboardView.Listener {
             return null
         }
         val minBuffer = AudioRecord.getMinBufferSize(
-            ScicomAsr.SAMPLE_RATE,
+            StreamingAsr.SAMPLE_RATE,
             AudioFormat.CHANNEL_IN_MONO,
             AudioFormat.ENCODING_PCM_16BIT,
         )
@@ -517,7 +517,7 @@ class ScicomImeService : InputMethodService(), KeyboardView.Listener {
         }
         val record = AudioRecord(
             MediaRecorder.AudioSource.MIC,
-            ScicomAsr.SAMPLE_RATE,
+            StreamingAsr.SAMPLE_RATE,
             AudioFormat.CHANNEL_IN_MONO,
             AudioFormat.ENCODING_PCM_16BIT,
             minBuffer * 2,
@@ -576,8 +576,8 @@ class ScicomImeService : InputMethodService(), KeyboardView.Listener {
     // --- model loading ----------------------------------------------------
 
     /** Loads the streaming recogniser once, even if warm-up and a tap race. */
-    private fun ensureStreaming(store: ModelStore): ScicomAsr = synchronized(this) {
-        streamingAsr ?: ScicomAsr(store.dir).also {
+    private fun ensureStreaming(store: ModelStore): StreamingAsr = synchronized(this) {
+        streamingAsr ?: StreamingAsr(store.dir).also {
             it.init()
             streamingAsr = it
         }
@@ -620,9 +620,9 @@ class ScicomImeService : InputMethodService(), KeyboardView.Listener {
         }.start()
     }
 
-    @Suppress("DEPRECATION") // Custom toast views are the only way to show the Scicom mark.
+    @Suppress("DEPRECATION") // Custom toast views are the only way to show the Papankunci mark.
     private fun toast(message: String) {
-        val view = LayoutInflater.from(this).inflate(R.layout.toast_scicom, FrameLayout(this), false)
+        val view = LayoutInflater.from(this).inflate(R.layout.toast_papankunci, FrameLayout(this), false)
         view.findViewById<TextView>(R.id.toast_text).text = message
         Toast(this).apply {
             duration = Toast.LENGTH_SHORT
@@ -631,7 +631,7 @@ class ScicomImeService : InputMethodService(), KeyboardView.Listener {
     }
 
     companion object {
-        const val PREFS = "scicom"
+        const val PREFS = "papankunci"
         const val KEY_KEEP_PUNCTUATION = "keep_punctuation"
 
         /** v6 is trained on clips of up to about 30 seconds. */

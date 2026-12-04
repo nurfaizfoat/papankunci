@@ -8,12 +8,12 @@ plugins {
 val localSherpaAar = file("libs/sherpa-onnx.aar")
 
 android {
-    namespace = "com.nurfaizfoat.scicomkeyboard"
+    namespace = "com.nurfaizfoat.papankunci"
     compileSdk = 36
     buildToolsVersion = "35.0.0"
 
     defaultConfig {
-        applicationId = "com.nurfaizfoat.scicomkeyboard"
+        applicationId = "com.nurfaizfoat.papankunci"
         // Android 11 (API 30) is the floor; targetSdk 33 covers Android 13 behaviour.
         minSdk = 30
         targetSdk = 33

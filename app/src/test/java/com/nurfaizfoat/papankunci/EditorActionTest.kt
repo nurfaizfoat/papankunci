@@ -1,4 +1,4 @@
-package com.nurfaizfoat.scicomkeyboard
+package com.nurfaizfoat.papankunci
 
 import android.view.inputmethod.EditorInfo
 import org.junit.Assert.assertEquals

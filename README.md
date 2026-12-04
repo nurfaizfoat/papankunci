@@ -1,9 +1,12 @@
-# Scicom Keyboard
+# Papankunci
 
 An Android keyboard that types what you say, in Malaysian Malay/English code-switching,
 entirely on the device. Speech goes through **Scicom Tiny Malaysian STT**
 (Zipformer transducer, Apache-2.0) via `sherpa-onnx` — no cloud, no API key, no audio
 leaving the phone.
+
+The name is *papan* (board) + *kunci* (key), after the Malay **papan kekunci** — a keyboard.
+A board of keys for the words you speak.
 
 Push-to-talk (the default) records while the Hold to talk button is held and transcribes
 the whole clip with the accurate v6 weights (WER 9.6). A live-words mode is also available:
@@ -43,10 +46,10 @@ scripts/fetch-sherpa-aar.sh
 
 ## Enable it
 
-1. Settings → System → Languages → On-screen keyboard → Manage keyboards → **Scicom Keyboard**
-2. Open the Scicom Keyboard app once: enable the keyboard, allow the microphone,
+1. Settings → System → Languages → On-screen keyboard → Manage keyboards → **Papankunci**
+2. Open the Papankunci app once: enable the keyboard, allow the microphone,
    choose a dictation mode, tap **Download model**
-3. In any text field switch to Scicom Keyboard
+3. In any text field switch to Papankunci
 
 Push-to-talk: hold the Hold to talk button, speak, release. Live words: tap the Hold to talk button
 to start, tap again to insert. The mode is a setting; each mode downloads its own
@@ -55,13 +58,13 @@ weights and both can stay on the device.
 ## Layout
 
 ```
-app/src/main/java/com/nurfaizfoat/scicomkeyboard/
-  ScicomImeService.kt   InputMethodService: keys, mic hold/tap, partial/final text
+app/src/main/java/com/nurfaizfoat/papankunci/
+  PapankunciImeService.kt  InputMethodService: keys, mic hold/tap, partial/final text
   KeyboardView.kt       hand-drawn Gboard-style keyboard + voice bar + virtual a11y keys
   EmojiStore.kt         recently used emoji, newest first, in shared preferences
   PersonalWords.kt      rewrites names the model mishears (heard → written)
   EditorAction.kt       maps the editor's IME action to the Enter key label
-  ScicomAsr.kt          sherpa-onnx streaming transducer wrapper
+  StreamingAsr.kt       sherpa-onnx streaming transducer wrapper
   OfflineAsr.kt         sherpa-onnx whole-clip (v6) transducer wrapper
   Models.kt             model variants and the push-to-talk/live setting
   ModelStore.kt         finds or downloads the ONNX files into filesDir

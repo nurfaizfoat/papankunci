@@ -1,9 +1,9 @@
-package com.nurfaizfoat.scicomkeyboard
+package com.nurfaizfoat.papankunci
 
 /**
  * Shapes raw recognizer output before it is inserted into the editor.
  *
- * The Scicom transducer emits cased, punctuated text. Some fields (chat
+ * The Tiny Malaysian transducer emits cased, punctuated text. Some fields (chat
  * boxes, code) read better without it, so the punctuation can be dropped.
  */
 object TextPolicy {

@@ -1,4 +1,4 @@
-package com.nurfaizfoat.scicomkeyboard
+package com.nurfaizfoat.papankunci
 
 import android.content.Context
 import java.io.File
@@ -7,7 +7,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 /**
- * Finds (or downloads on first use) one set of Scicom transducer files.
+ * Finds (or downloads on first use) one set of Tiny Malaysian transducer files.
  *
  * The ~50 MB of ONNX weights live in the app's files directory instead of the
  * APK, so the install stays small and the model can be refreshed independently.
@@ -64,7 +64,7 @@ class ModelStore(
             connectTimeout = CONNECT_TIMEOUT_MS
             readTimeout = READ_TIMEOUT_MS
             instanceFollowRedirects = true
-            setRequestProperty("User-Agent", "scicom-keyboard/0.1")
+            setRequestProperty("User-Agent", "papankunci/0.1")
         }
         try {
             val code = connection.responseCode

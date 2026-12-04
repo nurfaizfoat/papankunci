@@ -1,4 +1,4 @@
-package com.nurfaizfoat.scicomkeyboard
+package com.nurfaizfoat.papankunci
 
 import android.animation.ValueAnimator
 import android.content.Context

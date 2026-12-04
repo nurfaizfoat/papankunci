@@ -1,4 +1,4 @@
-package com.nurfaizfoat.scicomkeyboard
+package com.nurfaizfoat.papankunci
 
 import com.k2fsa.sherpa.onnx.OfflineModelConfig
 import com.k2fsa.sherpa.onnx.OfflineRecognizer
@@ -7,9 +7,9 @@ import com.k2fsa.sherpa.onnx.OfflineTransducerModelConfig
 import java.io.File
 
 /**
- * Whole-utterance wrapper around the v6 Scicom transducer.
+ * Whole-utterance wrapper around the v6 Tiny Malaysian transducer.
  *
- * Unlike [ScicomAsr], there are no partial results: hand it all the samples
+ * Unlike [StreamingAsr], there are no partial results: hand it all the samples
  * recorded during a push-to-talk press and it returns the finished sentence.
  * Everything here is blocking, so call it from a background thread.
  */
@@ -43,14 +43,14 @@ class OfflineAsr(private val modelDir: File) {
     }
 
     /**
-     * Decodes one utterance. [samples] are mono float32 at [ScicomAsr.SAMPLE_RATE];
+     * Decodes one utterance. [samples] are mono float32 at [StreamingAsr.SAMPLE_RATE];
      * v6 is trained on clips up to roughly 30 seconds.
      */
     fun transcribe(samples: FloatArray): String {
         val active = requireNotNull(recognizer) { "OfflineAsr.init() has not run" }
         val stream = active.createStream()
         return try {
-            stream.acceptWaveform(samples, ScicomAsr.SAMPLE_RATE)
+            stream.acceptWaveform(samples, StreamingAsr.SAMPLE_RATE)
             active.decode(stream)
             active.getResult(stream).text
         } finally {

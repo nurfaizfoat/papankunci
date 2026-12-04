@@ -60,7 +60,7 @@
             android:layout_marginTop="28dp"
             android:text="@string/preview_label" />
 
-        <com.nurfaizfoat.scicomkeyboard.KeyboardView
+        <com.nurfaizfoat.papankunci.KeyboardView
             android:id="@+id/keyboard_preview"
             android:layout_width="match_parent"
             android:layout_height="170dp"

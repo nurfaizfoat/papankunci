@@ -15,7 +15,7 @@
         android:layout_height="24dp"
         android:contentDescription="@null"
         android:scaleType="fitCenter"
-        android:src="@drawable/ic_scicom_flower" />
+        android:src="@drawable/ic_papankunci_mark" />
 
     <TextView
         android:id="@+id/toast_text"

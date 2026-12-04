@@ -1,4 +1,4 @@
-package com.nurfaizfoat.scicomkeyboard
+package com.nurfaizfoat.papankunci
 
 import android.Manifest
 import android.app.Activity
@@ -129,10 +129,10 @@ class SettingsActivity : Activity() {
             refresh()
         }
 
-        val prefs = getSharedPreferences(ScicomImeService.PREFS, MODE_PRIVATE)
-        keepPunctuation.isChecked = prefs.getBoolean(ScicomImeService.KEY_KEEP_PUNCTUATION, true)
+        val prefs = getSharedPreferences(PapankunciImeService.PREFS, MODE_PRIVATE)
+        keepPunctuation.isChecked = prefs.getBoolean(PapankunciImeService.KEY_KEEP_PUNCTUATION, true)
         keepPunctuation.setOnCheckedChangeListener { _, checked ->
-            prefs.edit().putBoolean(ScicomImeService.KEY_KEEP_PUNCTUATION, checked).apply()
+            prefs.edit().putBoolean(PapankunciImeService.KEY_KEEP_PUNCTUATION, checked).apply()
         }
     }
 

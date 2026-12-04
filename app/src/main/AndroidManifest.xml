@@ -9,7 +9,7 @@
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:supportsRtl="true"
-        android:theme="@style/Theme.ScicomKeyboard">
+        android:theme="@style/Theme.Papankunci">
 
         <activity
             android:name=".SettingsActivity"
@@ -21,7 +21,7 @@
         </activity>
 
         <service
-            android:name=".ScicomImeService"
+            android:name=".PapankunciImeService"
             android:directBootAware="true"
             android:exported="true"
             android:label="@string/ime_label"

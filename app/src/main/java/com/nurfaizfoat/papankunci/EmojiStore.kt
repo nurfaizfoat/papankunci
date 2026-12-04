@@ -1,4 +1,4 @@
-package com.nurfaizfoat.scicomkeyboard
+package com.nurfaizfoat.papankunci
 
 import android.content.Context
 
@@ -33,5 +33,5 @@ object EmojiStore {
     }
 
     private fun prefs(context: Context) =
-        context.getSharedPreferences(ScicomImeService.PREFS, Context.MODE_PRIVATE)
+        context.getSharedPreferences(PapankunciImeService.PREFS, Context.MODE_PRIVATE)
 }

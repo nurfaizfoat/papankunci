@@ -16,5 +16,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "ScicomKeyboard"
+rootProject.name = "Papankunci"
 include(":app")

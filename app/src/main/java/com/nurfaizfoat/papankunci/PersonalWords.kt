@@ -1,4 +1,4 @@
-package com.nurfaizfoat.scicomkeyboard
+package com.nurfaizfoat.papankunci
 
 import android.content.Context
 
@@ -8,7 +8,7 @@ data class PersonalWord(val heard: String, val written: String)
 /**
  * A tiny personal dictionary for dictation output.
  *
- * The Scicom transducer is a small, fixed-vocabulary model: names such as
+ * The Tiny Malaysian transducer is a small, fixed-vocabulary model: names such as
  * "Omarchy" are out of vocabulary and come out as the nearest common word
  * ("Omachi"). Teaching the model new words is not possible without new weights,
  * so the transcript is rewritten instead: whole words, case-insensitively, in
@@ -81,5 +81,5 @@ object PersonalWords {
         value.trim().replace('\t', ' ').replace('\n', ' ').trim()
 
     private fun prefs(context: Context) =
-        context.getSharedPreferences(ScicomImeService.PREFS, Context.MODE_PRIVATE)
+        context.getSharedPreferences(PapankunciImeService.PREFS, Context.MODE_PRIVATE)
 }

@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Scicom Keyboard</string>
-    <string name="ime_label">Scicom Keyboard</string>
+    <string name="app_name">Papankunci</string>
+    <string name="ime_label">Papankunci</string>
     <string name="ime_subtype_label">Malay &amp; English voice input</string>
 
-    <string name="settings_title">Scicom Keyboard</string>
+    <string name="settings_title">Papankunci</string>
     <string name="settings_intro">Malay + English · on device</string>
     <string name="preview_label">Preview</string>
 
@@ -14,7 +14,7 @@
     <string name="section_model">Model</string>
     <string name="section_options">Options</string>
 
-    <string name="keyboard_title">Scicom Keyboard</string>
+    <string name="keyboard_title">Papankunci</string>
     <string name="keyboard_summary_active">Active</string>
     <string name="keyboard_summary_enabled">Enabled · Tap to switch</string>
     <string name="keyboard_summary_off">Off · Tap to enable</string>
@@ -83,7 +83,7 @@
     <string name="mic_stop">stop voice typing</string>
 
     <string name="mic_permission_needed">Grant microphone access in Settings first.</string>
-    <string name="model_downloading">Downloading the Scicom model…</string>
+    <string name="model_downloading">Downloading the voice model…</string>
     <string name="model_ready">Model ready.</string>
     <string name="model_ready_try_again">Model ready. Press the microphone again.</string>
     <string name="model_download_failed">Model download failed.</string>

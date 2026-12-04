@@ -1,4 +1,4 @@
-package com.nurfaizfoat.scicomkeyboard
+package com.nurfaizfoat.papankunci
 
 import com.k2fsa.sherpa.onnx.OnlineModelConfig
 import com.k2fsa.sherpa.onnx.OnlineRecognizer
@@ -13,7 +13,7 @@ import java.io.File
  * Everything here is blocking: create the recogniser and drive the stream from
  * a single background thread, and hand text back to the main thread yourself.
  */
-class ScicomAsr(private val modelDir: File) {
+class StreamingAsr(private val modelDir: File) {
 
     private var recognizer: OnlineRecognizer? = null
 

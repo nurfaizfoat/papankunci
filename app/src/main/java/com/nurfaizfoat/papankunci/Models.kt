@@ -1,4 +1,4 @@
-package com.nurfaizfoat.scicomkeyboard
+package com.nurfaizfoat.papankunci
 
 import android.content.Context
 import java.io.File
@@ -46,13 +46,13 @@ enum class DictationMode(val model: ModelVariant) {
         private const val KEY = "dictation_mode"
 
         fun read(context: Context): DictationMode {
-            val stored = context.getSharedPreferences(ScicomImeService.PREFS, Context.MODE_PRIVATE)
+            val stored = context.getSharedPreferences(PapankunciImeService.PREFS, Context.MODE_PRIVATE)
                 .getString(KEY, null)
             return fromStoredValue(stored)
         }
 
         fun write(context: Context, mode: DictationMode) {
-            context.getSharedPreferences(ScicomImeService.PREFS, Context.MODE_PRIVATE)
+            context.getSharedPreferences(PapankunciImeService.PREFS, Context.MODE_PRIVATE)
                 .edit()
                 .putString(KEY, mode.name)
                 .apply()
