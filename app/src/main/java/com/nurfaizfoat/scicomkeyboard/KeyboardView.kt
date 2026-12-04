@@ -22,6 +22,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
 import androidx.customview.widget.ExploreByTouchHelper
 import org.xmlpull.v1.XmlPullParser
+import kotlin.math.abs
 import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sin
@@ -76,6 +77,7 @@ class KeyboardView @JvmOverloads constructor(
     var recording = false
         set(value) {
             field = value
+            dotLevels.fill(0f)
             if (!value) inputLevel = 0f
             if (::accessibilityHelper.isInitialized) accessibilityHelper.invalidateRoot()
             if (isAttachedToWindow) {
@@ -147,9 +149,10 @@ class KeyboardView @JvmOverloads constructor(
     }
     private val micFillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val levelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    private val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = recordColor
     }
+    private val dotLevels = FloatArray(DOT_COUNT)
     private val previewPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val previewBorderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
@@ -354,7 +357,7 @@ class KeyboardView @JvmOverloads constructor(
         // same proportions instead of showing a full-size toolbar over toy keys.
         toolbarHeight = height * 0.19f
         val touch = toolbarHeight
-        micRadius = touch * 0.40f
+        micRadius = touch * 0.36f
         micCenterX = width - padding - touch / 2f
         micCenterY = toolbarHeight / 2f
         micRect.set(
@@ -412,9 +415,16 @@ class KeyboardView @JvmOverloads constructor(
     }
 
     private fun drawToolbar(canvas: Canvas) {
+        // The voice bar is a key like every other key: same fill, border and radius,
+        // inset by the keyboard gap instead of a full-width strip.
+        val barLeft = padding
+        val barTop = padding
+        val barRight = width - padding
+        val barBottom = toolbarHeight - padding
         toolbarPaint.color = toolbarBg
-        canvas.drawRect(0f, 0f, width.toFloat(), toolbarHeight, toolbarPaint)
-        canvas.drawLine(0f, toolbarHeight, width.toFloat(), toolbarHeight, toolbarBorderPaint)
+        canvas.drawRoundRect(barLeft, barTop, barRight, barBottom, radius, radius, toolbarPaint)
+        toolbarBorderPaint.color = borderColor
+        canvas.drawRoundRect(barLeft, barTop, barRight, barBottom, radius, radius, toolbarBorderPaint)
 
         val hint = context.getString(
             when {
@@ -425,35 +435,55 @@ class KeyboardView @JvmOverloads constructor(
         )
         hintPaint.textSize = toolbarHeight * 0.30f
         hintPaint.color = if (recording) recordColor else mutedColor
-        val baseline = toolbarHeight / 2f - (hintPaint.descent() + hintPaint.ascent()) / 2f
-        val hintX = padding + 6f * density
+        val centerY = (barTop + barBottom) / 2f
+        val baseline = centerY - (hintPaint.descent() + hintPaint.ascent()) / 2f
+        val hintX = barLeft + 10f * density
         canvas.drawText(hint, hintX, baseline, hintPaint)
 
         if (recording) {
-            drawLevelBars(canvas, hintX + hintPaint.measureText(hint) + 10f * density)
+            val base = toolbarHeight * DOT_BASE
+            val stretch = toolbarHeight * DOT_STRETCH
+            val spacing = toolbarHeight * DOT_SPACING
+            val dotsWidth = (DOT_COUNT - 1) * spacing + base + stretch
+            val areaStart = hintX + hintPaint.measureText(hint) + 12f * density
+            val areaEnd = micCenterX - micRadius - 10f * density
+            val dotsLeft = areaStart + ((areaEnd - areaStart - dotsWidth).coerceAtLeast(0f) / 2f)
+            drawDots(canvas, dotsLeft + (base + stretch) / 2f)
         }
 
         canvas.save()
-        canvas.clipRect(0f, 0f, width.toFloat(), toolbarHeight)
+        canvas.clipRect(barLeft, barTop, barRight, barBottom)
         drawMic(canvas)
         canvas.restore()
     }
 
-    private fun drawLevelBars(canvas: Canvas, startX: Float) {
-        val barWidth = toolbarHeight * 0.07f
-        val barGap = toolbarHeight * 0.07f
+    /**
+     * Voxtype's dots layer in miniature: a short row of round dots that stretch
+     * into capsules as the voice rises. The centre dot leads; the outer dots
+     * trail it, so each syllable ripples outward.
+     */
+    private fun drawDots(canvas: Canvas, firstCenter: Float) {
+        val base = toolbarHeight * DOT_BASE
+        val stretch = toolbarHeight * DOT_STRETCH
+        val spacing = toolbarHeight * DOT_SPACING
         val centerY = toolbarHeight / 2f
-        val minHeight = toolbarHeight * 0.12f
-        val maxHeight = toolbarHeight * 0.44f
-        val now = SystemClock.uptimeMillis() / 160f
-        for (index in 0 until 4) {
-            val wave = 0.6f + 0.4f * sin(now + index * 0.9f)
-            val height = (minHeight + (maxHeight - minHeight) * inputLevel * wave)
-                .coerceIn(minHeight, maxHeight)
-            val x = startX + index * (barWidth + barGap)
+        val centerIndex = (DOT_COUNT - 1) / 2f
+        val now = SystemClock.uptimeMillis() / 150f
+
+        for (index in 0 until DOT_COUNT) {
+            val distance = abs(index - centerIndex)
+            val wave = 0.6f + 0.4f * sin(now - distance * 0.8f)
+            val target = (inputLevel * (1f - 0.12f * distance) * wave).coerceIn(0f, 1f)
+            val ease = if (distance == 0f) 0.35f else 0.22f
+            dotLevels[index] += (target - dotLevels[index]) * ease
+
+            val width = base + stretch * dotLevels[index]
+            val centerX = firstCenter + index * spacing
+            dotPaint.color = recordColor
             canvas.drawRoundRect(
-                x, centerY - height / 2f, x + barWidth, centerY + height / 2f,
-                barWidth / 2f, barWidth / 2f, levelPaint,
+                centerX - width / 2f, centerY - base / 2f,
+                centerX + width / 2f, centerY + base / 2f,
+                base / 2f, base / 2f, dotPaint,
             )
         }
     }
@@ -722,6 +752,10 @@ class KeyboardView @JvmOverloads constructor(
         const val MIC_ID = 10_000
         const val DELETE_INITIAL_MS = 400L
         const val DELETE_REPEAT_MS = 55L
+        const val DOT_COUNT = 5
+        const val DOT_BASE = 0.065f
+        const val DOT_STRETCH = 0.26f
+        const val DOT_SPACING = 0.20f
         val MIC_KEY = Key(KeyType.MIC, "", 0, 1f, true)
     }
 }
