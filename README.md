@@ -58,6 +58,8 @@ weights and both can stay on the device.
 app/src/main/java/com/nurfaizfoat/scicomkeyboard/
   ScicomImeService.kt   InputMethodService: keys, mic hold/tap, partial/final text
   KeyboardView.kt       hand-drawn Gboard-style keyboard + voice bar + virtual a11y keys
+  EmojiStore.kt         recently used emoji, newest first, in shared preferences
+  PersonalWords.kt      rewrites names the model mishears (heard → written)
   EditorAction.kt       maps the editor's IME action to the Enter key label
   ScicomAsr.kt          sherpa-onnx streaming transducer wrapper
   OfflineAsr.kt         sherpa-onnx whole-clip (v6) transducer wrapper
@@ -87,8 +89,19 @@ scripts/
   a wrapped keyboard at the top of the app preview.
 - Backspace repeats on hold, keys give a haptic tap and a magnified letter preview, and
   the Enter key shows Search/Send/Go/Next/Done when the field asks for one of them.
+  Holding Enter types a line break even in those fields.
+- Each finger is tracked separately, so fast, overlapping taps all register; a key acts
+  as the finger lands instead of waiting for the lift.
 - Every key and the Hold to talk button are exposed as virtual accessibility nodes, so TalkBack can
   operate the keyboard.
+- Dictation output passes through a personal-words list (Settings → Personal words): a
+  "heard → written" pair rewrites names the small model mishears, e.g. `Omachi → Omarchy`.
+  Matching is whole-word and case-insensitive, and it applies to both push-to-talk results
+  and live partials.
+- The `?123` key opens the symbols page and the 😀 key opens an emoji page: 410 emoji in
+  nine categories, with a **recents** tab first, category tabs along the bottom, and
+  swipe-with-dots paging inside a category. Emoji you type are remembered (newest first)
+  and appear on the recents tab without a swipe.
 - `TextPolicy` drops the model's punctuation when the setting is off.
 
 ## Next steps

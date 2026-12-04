@@ -16,6 +16,7 @@ import android.util.AttributeSet
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import androidx.core.view.ViewCompat
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
 import androidx.customview.widget.ExploreByTouchHelper
@@ -38,7 +39,10 @@ class KeyboardView @JvmOverloads constructor(
     attrs: AttributeSet? = null,
 ) : View(context, attrs) {
 
-    enum class KeyType { LETTER, SPACE, DEL, SHIFT, ENTER, PAGE, SPACER, MIC }
+    enum class KeyType { LETTER, SPACE, DEL, SHIFT, ENTER, PAGE, TAB, SPACER, MIC }
+
+    /** The three pages a PAGE key can switch to. */
+    enum class Page { LETTERS, SYMBOLS, EMOJI }
 
     data class Key(
         val type: KeyType,
@@ -46,7 +50,14 @@ class KeyboardView @JvmOverloads constructor(
         val icon: Int,
         val weight: Float,
         val isSpecial: Boolean,
+        /** Target page, set on PAGE keys. */
+        val page: Page? = null,
+        /** Target emoji category id, set on TAB keys. */
+        val category: String? = null,
     )
+
+    /** One tab of the emoji page: an id, the tab's glyph and its emoji. */
+    data class EmojiCategory(val id: String, val label: String, val emoji: List<String>)
 
     interface Listener {
         /** Fired on release for every key that is not a page switch. */
@@ -57,6 +68,9 @@ class KeyboardView @JvmOverloads constructor(
 
         /** Fired when a held key is released or the gesture is cancelled. */
         fun onKeyUp(key: Key) {}
+
+        /** Fired when a key has been held past the long-press threshold. */
+        fun onKeyLongPress(key: Key) {}
 
         /** Accessibility click: toggles dictation without needing a hold. */
         fun onMicClick() {}
@@ -142,6 +156,9 @@ class KeyboardView @JvmOverloads constructor(
     private val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = recordingColor
     }
+    private val pageDotPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop.toFloat()
+    private val swipeDistance = 44f * density
     private val matrixCapacities = intArrayOf(
         1, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 6, 6, 6, 5, 5, 4, 4, 3, 3, 2, 2, 1, 1, 1,
     )
@@ -169,18 +186,48 @@ class KeyboardView @JvmOverloads constructor(
 
     private var letterRows: List<List<Key>> = emptyList()
     private var symbolRows: List<List<Key>> = emptyList()
-    private var showingSymbols = false
+    private var emojiRows: List<List<Key>> = emptyList()
+    private var page = Page.LETTERS
+
+    /** Emoji categories in tab order. The first one is always the recents tab. */
+    private var emojiCategories: List<EmojiCategory> = emptyList()
+    private var emojiCategory = EmojiStore.RECENTS
+    private var emojiPage = 0
+    private var emojiPageCount = 1
+    private var emojiItems: List<String> = emptyList()
+    private val emojiGridArea = RectF()
+    private val dotsRect = RectF()
 
     private val rows: List<List<Key>>
-        get() = if (showingSymbols) symbolRows else letterRows
+        get() = when (page) {
+            Page.LETTERS -> letterRows
+            Page.SYMBOLS -> symbolRows
+            Page.EMOJI -> emojiRows
+        }
 
     private var keyRects: List<Pair<RectF, Key>> = emptyList()
-    private var pressedKey: Key? = null
+
+    /** A finger on the keyboard. Tracking them per pointer lets fast, overlapping taps all land. */
+    private class PointerPress(
+        val key: Key?,
+        val rect: RectF?,
+        var originX: Float,
+        val originY: Float,
+        var longPressed: Boolean = false,
+        var dragged: Boolean = false,
+        var acted: Boolean = false,
+        /** True once this press has flipped an emoji page, so the lift types nothing. */
+        var paged: Boolean = false,
+    )
+
+    private val presses = HashMap<Int, PointerPress>()
+    private var previewPointer = -1
     private var previewKey: Key? = null
     private var previewRect: RectF? = null
 
     /** The voice bar stays held even if the finger slides off it. */
     private var holdingMic = false
+    private var micPointer = -1
     private var repeatKey: Key? = null
 
     private var toolbarHeight = 0f
@@ -196,11 +243,25 @@ class KeyboardView @JvmOverloads constructor(
         }
     }
 
+    /** Holding Enter types a line break; a tap still performs the editor action. */
+    private val enterLongPress = object : Runnable {
+        override fun run() {
+            val press = presses.values.firstOrNull { it.key?.type == KeyType.ENTER } ?: return
+            press.longPressed = true
+            clearPreview()
+            performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+            listener?.onKeyLongPress(press.key!!)
+            invalidate()
+        }
+    }
+
     private lateinit var accessibilityHelper: ExploreByTouchHelper
 
     init {
         letterRows = loadLayout(R.xml.keyboard_layout)
         symbolRows = loadLayout(R.xml.keyboard_symbols)
+        emojiCategories = loadEmojiCatalog()
+        rebuildEmojiPage()
         accessibilityHelper = object : ExploreByTouchHelper(this) {
             override fun getVirtualViewAt(x: Float, y: Float): Int {
                 if (talkButtonHitRect.contains(x, y)) return MIC_ID
@@ -242,6 +303,10 @@ class KeyboardView @JvmOverloads constructor(
                     node.isCheckable = true
                     node.isChecked = shift
                 }
+                if (key.type == KeyType.TAB) {
+                    node.isCheckable = true
+                    node.isChecked = key.category == emojiCategory
+                }
                 node.setBoundsInParent(Rect().also { entry.first.round(it) })
             }
 
@@ -260,11 +325,13 @@ class KeyboardView @JvmOverloads constructor(
                 }
 
                 val key = keyRects.getOrNull(virtualViewId)?.second ?: return false
-                if (key.type == KeyType.PAGE) {
-                    togglePage()
-                } else {
-                    listener?.onKeyUp(key)
-                    listener?.onKey(key)
+                when (key.type) {
+                    KeyType.PAGE -> showPage(key.page ?: Page.LETTERS)
+                    KeyType.TAB -> showCategory(key.category ?: EmojiStore.RECENTS)
+                    else -> {
+                        listener?.onKey(key)
+                        if (isEmojiKey(key)) recordEmoji(key.label)
+                    }
                 }
                 accessibilityHelper.invalidateRoot()
                 return true
@@ -302,18 +369,131 @@ class KeyboardView @JvmOverloads constructor(
         val label = parser.getAttributeValue(null, "label") ?: ""
         val iconName = parser.getAttributeValue(null, "icon")
         val weight = parser.getAttributeValue(null, "width")?.toFloatOrNull() ?: 1f
+        val pageName = parser.getAttributeValue(null, "page")
+        val targetPage = pageName?.let { name ->
+            runCatching { Page.valueOf(name.uppercase()) }.getOrNull()
+        }
         val icon = when (iconName) {
             "shift" -> R.drawable.ic_shift
             "backspace" -> R.drawable.ic_backspace
             "enter" -> R.drawable.ic_enter
             else -> 0
         }
-        return Key(type, label, icon, weight, type != KeyType.LETTER && type != KeyType.SPACER)
+        return Key(type, label, icon, weight, type != KeyType.LETTER && type != KeyType.SPACER, targetPage)
     }
 
     private fun iconFor(resId: Int): Drawable? = icons.getOrPut(resId) {
         context.getDrawable(resId)?.mutate()
     }
+
+    /** Reads the tab order and every category's emoji, keeping the file order. */
+    private fun loadEmojiCatalog(): List<EmojiCategory> {
+        val parser = resources.getXml(R.xml.emoji_catalog)
+        val categories = mutableListOf<EmojiCategory>()
+        var id: String? = null
+        var label = ""
+        var emoji = mutableListOf<String>()
+        var event = parser.eventType
+        while (event != XmlPullParser.END_DOCUMENT) {
+            when (event) {
+                XmlPullParser.START_TAG -> when (parser.name) {
+                    "category" -> {
+                        id = parser.getAttributeValue(null, "id")
+                        label = parser.getAttributeValue(null, "label") ?: ""
+                        emoji = mutableListOf()
+                    }
+                    "emoji" -> parser.nextText().trim().let { if (it.isNotEmpty()) emoji += it }
+                }
+                XmlPullParser.END_TAG -> if (parser.name == "category") {
+                    id?.let { categories += EmojiCategory(it, label, emoji) }
+                    id = null
+                }
+            }
+            event = parser.next()
+        }
+        return categories
+    }
+
+    /**
+     * Builds the emoji page: a fixed [EMOJI_GRID_ROWS] of ten key slots (padded
+     * with spacers so every page has the same geometry), the category tabs, and
+     * the function row. Rebuilt on page/category changes and recents updates.
+     */
+    private fun rebuildEmojiPage() {
+        emojiItems = if (emojiCategory == EmojiStore.RECENTS) {
+            EmojiStore.recent(context)
+        } else {
+            emojiCategories.firstOrNull { it.id == emojiCategory }?.emoji.orEmpty()
+        }
+        emojiPageCount = ((emojiItems.size + EMOJI_PER_PAGE - 1) / EMOJI_PER_PAGE)
+            .coerceAtLeast(1)
+        emojiPage = emojiPage.coerceIn(0, emojiPageCount - 1)
+
+        val start = emojiPage * EMOJI_PER_PAGE
+        val visible = emojiItems.subList(start, minOf(start + EMOJI_PER_PAGE, emojiItems.size))
+        val grid = ArrayList<List<Key>>(EMOJI_GRID_ROWS)
+        for (row in 0 until EMOJI_GRID_ROWS) {
+            val from = row * EMOJI_COLUMNS
+            val rowItems = if (from < visible.size) {
+                visible.subList(from, minOf(from + EMOJI_COLUMNS, visible.size))
+            } else {
+                emptyList()
+            }
+            grid += rowItems.map { Key(KeyType.LETTER, it, 0, 1f, false) } +
+                List(EMOJI_COLUMNS - rowItems.size) { SPACER_KEY }
+        }
+        val pageRows = grid.toMutableList()
+        pageRows += tabRow()
+        pageRows += functionRow()
+        emojiRows = pageRows
+    }
+
+    /** The category strip: one tab per catalog category, recents first. */
+    private fun tabRow(): List<Key> = emojiCategories.map { category ->
+        Key(KeyType.TAB, category.label, 0, 1f, true, category = category.id)
+    }
+
+    /** ABC, delete, punctuation, space and enter, mirroring the letter page. */
+    private fun functionRow(): List<Key> = listOf(
+        Key(KeyType.PAGE, "ABC", 0, 1.4f, true, page = Page.LETTERS),
+        Key(KeyType.DEL, "", R.drawable.ic_backspace, 1.4f, true),
+        Key(KeyType.LETTER, ",", 0, 0.9f, false),
+        Key(KeyType.SPACE, "", 0, 2.6f, true),
+        Key(KeyType.LETTER, ".", 0, 0.9f, false),
+        Key(KeyType.ENTER, "", R.drawable.ic_enter, 1.4f, true),
+    )
+
+    private fun showCategory(id: String) {
+        if (emojiCategory == id) return
+        emojiCategory = id
+        emojiPage = 0
+        refreshEmojiPage()
+    }
+
+    /** Swipes one page forward or back inside a category. */
+    private fun turnEmojiPage(delta: Int): Boolean {
+        val target = emojiPage + delta
+        if (target !in 0 until emojiPageCount) return false
+        emojiPage = target
+        refreshEmojiPage()
+        return true
+    }
+
+    private fun refreshEmojiPage() {
+        rebuildEmojiPage()
+        layoutKeys(width, height)
+        if (::accessibilityHelper.isInitialized) accessibilityHelper.invalidateRoot()
+        invalidate()
+    }
+
+    /** Records an emoji as recently used, which also updates the open recents tab. */
+    private fun recordEmoji(emoji: String) {
+        EmojiStore.record(context, emoji)
+        if (emojiCategory == EmojiStore.RECENTS) refreshEmojiPage()
+    }
+
+    private fun isEmojiKey(key: Key): Boolean =
+        key.type == KeyType.LETTER && isEmojiLabel(key.label)
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val width = MeasureSpec.getSize(widthMeasureSpec)
@@ -369,12 +549,29 @@ class KeyboardView @JvmOverloads constructor(
         matrixKeyRect.set(barLeft, barTop, (buttonLeft - voiceGap).coerceAtLeast(barLeft + 1f), barBottom)
 
         val contentTop = toolbarHeight + padding
-        val contentHeight = height - contentTop - padding
+        val showDots = page == Page.EMOJI && emojiPageCount > 1
+        val dotsHeight = if (showDots) DOTS_HEIGHT * density else 0f
+        val contentHeight = height - contentTop - padding - dotsHeight
         if (contentHeight <= 0) {
             keyRects = emptyList()
             return
         }
         val rowHeight = contentHeight / rows.size
+        if (showDots) {
+            dotsRect.set(padding, contentTop + contentHeight, width - padding, height - padding)
+        } else {
+            dotsRect.setEmpty()
+        }
+        if (page == Page.EMOJI) {
+            emojiGridArea.set(
+                padding,
+                contentTop,
+                width - padding,
+                contentTop + rowHeight * EMOJI_GRID_ROWS,
+            )
+        } else {
+            emojiGridArea.setEmpty()
+        }
         val laid = mutableListOf<Pair<RectF, Key>>()
         rows.forEachIndexed { rowIndex, row ->
             val totalWeight = row.sumOf { it.weight.toDouble() }.toFloat()
@@ -397,12 +594,46 @@ class KeyboardView @JvmOverloads constructor(
         drawToolbar(canvas)
 
         val text = textFor()
+        val highlighted = presses.values.mapNotNullTo(mutableSetOf()) { it.key }
         for ((rect, key) in keyRects) {
-            drawKey(canvas, rect, key, key == pressedKey, text)
+            drawKey(canvas, rect, key, key in highlighted, text)
         }
         previewKey?.let { key -> previewRect?.let { rect -> drawPreview(canvas, rect, key) } }
 
+        if (page == Page.EMOJI) {
+            if (emojiItems.isEmpty()) drawEmojiEmpty(canvas)
+            if (!dotsRect.isEmpty) drawPageDots(canvas)
+        }
+
         if (recording && ValueAnimator.areAnimatorsEnabled()) postInvalidateOnAnimation()
+    }
+
+    /** "No recent emoji yet" in the middle of the grid, before anything is used. */
+    private fun drawEmojiEmpty(canvas: Canvas) {
+        labelPaint.textSize = 13f * density
+        labelPaint.color = mutedColor
+        val baseline = emojiGridArea.centerY() -
+            (labelPaint.descent() + labelPaint.ascent()) / 2f
+        canvas.drawText(
+            context.getString(R.string.emoji_recents_empty),
+            emojiGridArea.centerX(),
+            baseline,
+            labelPaint,
+        )
+    }
+
+    /** Page position inside a category; only drawn when the category has pages. */
+    private fun drawPageDots(canvas: Canvas) {
+        val dotSize = 3.5f * density
+        val spacing = 5f * density
+        val total = emojiPageCount * dotSize + (emojiPageCount - 1) * spacing
+        var x = dotsRect.centerX() - total / 2f
+        val centerY = dotsRect.centerY()
+        for (index in 0 until emojiPageCount) {
+            pageDotPaint.color = if (index == emojiPage) accentColor else matrixBorder
+            canvas.drawCircle(x + dotSize / 2f, centerY, dotSize / 2f, pageDotPaint)
+            x += dotSize + spacing
+        }
     }
 
     /** Letter labels depend on the shift state, so they are computed once. */
@@ -465,6 +696,10 @@ class KeyboardView @JvmOverloads constructor(
      * its width, with the capacity silhouette resampled to that count. The
      * centre columns carry the loudest dots, outer shoulders taper away, and
      * inactive dots stay at 20% so the grid is always readable.
+     *
+     * Idle is a two-row baseline through the middle of the grid, so the bar
+     * reads as centred whether it is quiet or loud; speech grows it out to the
+     * capacity silhouette.
      */
     private fun drawMatrixCells(
         canvas: Canvas,
@@ -476,7 +711,11 @@ class KeyboardView @JvmOverloads constructor(
     ) {
         val capacities = capacitiesFor(columns)
         val counts = if (!ValueAnimator.areAnimatorsEnabled()) {
-            if (recording) capacities else IntArray(columns) { 1 }
+            if (recording) {
+                capacities
+            } else {
+                IntArray(columns) { minOf(MATRIX_BASELINE_ROWS, capacities[it]) }
+            }
         } else {
             activeCounts(inputLevel, SystemClock.uptimeMillis() / 1000f, capacities)
         }
@@ -515,11 +754,14 @@ class KeyboardView @JvmOverloads constructor(
         var previous = 1
         val jitterFrame = floor(time * 25f).toInt()
         for (column in 0..center) {
+            val capacity = capacities[column]
+            // Quiet is the balanced baseline; loudness grows it to the silhouette.
+            val baseline = minOf(MATRIX_BASELINE_ROWS, capacity)
             val weight = 0.85f + 0.15f * (1f - abs(column - center) / center.coerceAtLeast(1))
             val jitter = noise(column + jitterFrame * 17) * 0.45f * level
-            val count = (1f + level * (capacities[column] - 1) * weight + jitter)
+            val count = (baseline + level * (capacity - baseline) * weight + jitter)
                 .roundToInt()
-                .coerceIn(previous, capacities[column])
+                .coerceIn(maxOf(previous, baseline), capacity)
             result[column] = count
             result[columns - 1 - column] = count
             previous = count
@@ -576,6 +818,7 @@ class KeyboardView @JvmOverloads constructor(
 
         val shiftActive = key.type == KeyType.SHIFT && shift
         val actionEnter = key.type == KeyType.ENTER && editorAction != EditorAction.RETURN
+        val activeTab = key.type == KeyType.TAB && key.category == emojiCategory
         val inset = if (isPressed) 1f * density else 0f
         val left = rect.left + inset
         val top = rect.top + inset
@@ -584,7 +827,7 @@ class KeyboardView @JvmOverloads constructor(
 
         keyPaint.color = when {
             actionEnter -> if (isPressed) accentPressed else accentColor
-            shiftActive -> activeBg
+            shiftActive || activeTab -> activeBg
             isPressed -> pressedBg
             key.isSpecial -> specialBg
             else -> keyBg
@@ -593,7 +836,7 @@ class KeyboardView @JvmOverloads constructor(
 
         borderPaint.color = when {
             actionEnter -> accentColor
-            shiftActive -> accentColor
+            shiftActive || activeTab -> accentColor
             isPressed -> pressedBorder
             key.isSpecial -> specialBorderColor
             else -> borderColor
@@ -635,9 +878,15 @@ class KeyboardView @JvmOverloads constructor(
         } else {
             val label = text(key)
             if (label.isNotEmpty()) {
-                labelPaint.textSize = rect.height() * if (key.isSpecial) 0.30f else 0.38f
+                val fontSize = when {
+                    isEmojiLabel(label) -> 0.58f
+                    key.isSpecial -> 0.30f
+                    else -> 0.38f
+                }
+                labelPaint.textSize = rect.height() * fontSize
                 labelPaint.color = when {
                     isPressed -> accentColor
+                    activeTab -> accentColor
                     key.isSpecial -> mutedColor
                     else -> labelColor
                 }
@@ -662,7 +911,7 @@ class KeyboardView @JvmOverloads constructor(
         canvas.drawRoundRect(left, top, left + bubbleWidth, bottom, radius, radius, previewPaint)
         canvas.drawRoundRect(left, top, left + bubbleWidth, bottom, radius, radius, previewBorderPaint)
 
-        labelPaint.textSize = (bottom - top) * 0.42f
+        labelPaint.textSize = (bottom - top) * if (isEmojiLabel(label)) 0.62f else 0.42f
         labelPaint.color = labelColor
         val baseline = (top + bottom) / 2f - (labelPaint.descent() + labelPaint.ascent()) / 2f
         canvas.drawText(label, left + bubbleWidth / 2f, baseline, labelPaint)
@@ -678,21 +927,67 @@ class KeyboardView @JvmOverloads constructor(
             context.getString(R.string.key_enter)
         }
         KeyType.PAGE -> context.getString(
-            if (showingSymbols) R.string.key_letters else R.string.key_symbols,
+            when (key.page) {
+                Page.SYMBOLS -> R.string.key_symbols
+                Page.EMOJI -> R.string.key_emoji
+                else -> R.string.key_letters
+            },
         )
+        KeyType.TAB -> context.getString(categoryLabelRes(key.category))
         KeyType.MIC -> context.getString(if (recording) R.string.mic_stop else R.string.mic_start)
         KeyType.LETTER -> key.label
         KeyType.SPACER -> ""
     }
 
-    private fun togglePage() {
-        showingSymbols = !showingSymbols
-        pressedKey = null
-        previewKey = null
-        previewRect = null
+    private fun showPage(target: Page) {
+        if (target == Page.EMOJI && page != Page.EMOJI) {
+            // Opening the picker always starts on recents, the first tab.
+            emojiCategory = EmojiStore.RECENTS
+            emojiPage = 0
+            rebuildEmojiPage()
+        }
+        page = target
+        presses.clear()
+        previewPointer = -1
+        clearPreview()
         layoutKeys(width, height)
         if (::accessibilityHelper.isInitialized) accessibilityHelper.invalidateRoot()
         invalidate()
+    }
+
+    private fun showPreview(pointerId: Int, rect: RectF, key: Key) {
+        previewPointer = pointerId
+        previewKey = key
+        previewRect = rect
+    }
+
+    private fun clearPreview() {
+        previewPointer = -1
+        previewKey = null
+        previewRect = null
+    }
+
+    /** Acts on the key as the finger lands, so a letter never waits for the lift. */
+    /** Acts on a key as the finger lands; returns false when the key acts on release instead. */
+    private fun actOnPress(key: Key): Boolean = when (key.type) {
+        // These wait for the lift so a thumb grazing them does nothing.
+        KeyType.PAGE, KeyType.ENTER -> false
+        KeyType.TAB -> {
+            showCategory(key.category ?: EmojiStore.RECENTS)
+            true
+        }
+        KeyType.DEL -> {
+            listener?.onKey(key)
+            startDeleteRepeat(key)
+            true
+        }
+        // Emoji wait for the lift, so dragging across the grid pages it instead of typing.
+        else -> if (isEmojiKey(key)) {
+            false
+        } else {
+            listener?.onKey(key)
+            true
+        }
     }
 
     private fun startDeleteRepeat(key: Key) {
@@ -707,6 +1002,7 @@ class KeyboardView @JvmOverloads constructor(
 
     override fun onDetachedFromWindow() {
         stopDeleteRepeat()
+        handler.removeCallbacks(enterLongPress)
         super.onDetachedFromWindow()
     }
 
@@ -717,76 +1013,128 @@ class KeyboardView @JvmOverloads constructor(
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
         when (event.actionMasked) {
-            MotionEvent.ACTION_DOWN -> {
-                if (talkButtonHitRect.contains(event.x, event.y)) {
+            MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
+                val index = event.actionIndex
+                val x = event.getX(index)
+                val y = event.getY(index)
+                if (micPointer < 0 && talkButtonHitRect.contains(x, y)) {
+                    micPointer = event.getPointerId(index)
                     performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                     holdingMic = true
                     invalidate()
                     listener?.onKeyDown(MIC_KEY)
                     return true
                 }
-                val entry = hitEntry(event.x, event.y)
+                val entry = hitEntry(x, y)
                 val key = entry?.second
-                pressedKey = key
-                previewKey = if (key?.type == KeyType.LETTER) key else null
-                previewRect = if (previewKey != null) entry?.first else null
-                invalidate()
+                val press = PointerPress(key, entry?.first, x, y)
+                presses[event.getPointerId(index)] = press
                 if (key != null) {
+                    if (key.type == KeyType.LETTER) showPreview(event.getPointerId(index), entry!!.first, key)
                     performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                     listener?.onKeyDown(key)
-                    // Delete is the one key that acts on press; holding repeats it.
-                    if (key.type == KeyType.DEL) {
-                        listener?.onKey(key)
-                        startDeleteRepeat(key)
+                    press.acted = actOnPress(key)
+                    if (key.type == KeyType.ENTER) {
+                        // Held: a line break. Tapped: the editor action, on release.
+                        handler.postDelayed(enterLongPress, ENTER_LONG_PRESS_MS)
                     }
                 }
-                return key != null
+                invalidate()
+                // Consume even a gap hit, otherwise the rest of the gesture is lost.
+                return true
             }
             MotionEvent.ACTION_MOVE -> {
-                if (holdingMic) return true
-                val entry = hitEntry(event.x, event.y)
-                val key = entry?.second
-                if (key != pressedKey) {
-                    if (pressedKey?.type == KeyType.DEL) stopDeleteRepeat()
-                    pressedKey = key
-                    previewKey = if (key?.type == KeyType.LETTER) key else null
-                    previewRect = if (previewKey != null) entry?.first else null
-                    invalidate()
+                for (index in 0 until event.pointerCount) {
+                    val pointerId = event.getPointerId(index)
+                    val press = presses[pointerId] ?: continue
+                    val x = event.getX(index)
+                    val y = event.getY(index)
+
+                    if (!press.dragged) {
+                        val dx = x - press.originX
+                        val dy = y - press.originY
+                        if (abs(dx) > touchSlop || abs(dy) > touchSlop) {
+                            press.dragged = true
+                            if (previewPointer == pointerId) clearPreview()
+                            invalidate()
+                        }
+                    }
+
+                    // A sideways drag on the emoji grid flips pages instead of typing.
+                    if (press.dragged && page == Page.EMOJI) {
+                        val key = press.key
+                        if (key != null && isEmojiKey(key)) {
+                            val dx = x - press.originX
+                            if (abs(dx) > swipeDistance && turnEmojiPage(if (dx < 0) 1 else -1)) {
+                                performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                                press.paged = true
+                                press.originX = x
+                            }
+                            continue
+                        }
+                    }
+
+                    val key = press.key
+                    if (press.dragged || key?.type != KeyType.LETTER) continue
+                    val entry = hitEntry(x, y)
+                    val over = entry?.second
+                    if (over != null && over.type == KeyType.LETTER) {
+                        if (previewPointer != pointerId || previewKey != over) {
+                            showPreview(pointerId, entry!!.first, over)
+                            invalidate()
+                        }
+                    } else if (previewPointer == pointerId) {
+                        clearPreview()
+                        invalidate()
+                    }
                 }
                 return true
             }
-            MotionEvent.ACTION_UP -> {
-                stopDeleteRepeat()
-                previewKey = null
-                previewRect = null
-                if (holdingMic) {
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> {
+                val index = event.actionIndex
+                val pointerId = event.getPointerId(index)
+                if (pointerId == micPointer) {
+                    micPointer = -1
                     holdingMic = false
                     invalidate()
                     listener?.onKeyUp(MIC_KEY)
                     return true
                 }
-                val key = hitEntry(event.x, event.y)?.second
-                val fired = key != null && key == pressedKey
-                pressedKey = null
-                invalidate()
-                if (fired) {
-                    performClick()
-                    listener?.onKeyUp(key!!)
-                    when {
-                        key.type == KeyType.PAGE -> togglePage()
-                        key.type == KeyType.DEL -> Unit // already deleted on press
-                        else -> listener?.onKey(key)
+                val press = presses.remove(pointerId)
+                if (previewPointer == pointerId) clearPreview()
+                val key = press?.key
+                if (press != null && key != null) {
+                    val tapped = hitEntry(event.getX(index), event.getY(index))?.second == key
+                    when (key.type) {
+                        KeyType.ENTER -> {
+                            handler.removeCallbacks(enterLongPress)
+                            if (!press.longPressed && tapped) {
+                                performClick()
+                                listener?.onKey(key)
+                            }
+                        }
+                        KeyType.PAGE -> if (tapped) showPage(key.page ?: Page.LETTERS)
+                        KeyType.DEL -> stopDeleteRepeat()
+                        KeyType.TAB -> Unit // acted on press
+                        // Emoji commit here; the rest already acted when the finger landed.
+                        else -> if (!press.acted && !press.paged && tapped) {
+                            performClick()
+                            listener?.onKey(key)
+                            if (isEmojiKey(key)) recordEmoji(key.label)
+                        }
                     }
                 }
+                invalidate()
                 return true
             }
             MotionEvent.ACTION_CANCEL -> {
                 stopDeleteRepeat()
-                previewKey = null
-                previewRect = null
+                handler.removeCallbacks(enterLongPress)
+                clearPreview()
                 val wasHoldingMic = holdingMic
                 holdingMic = false
-                pressedKey = null
+                micPointer = -1
+                presses.clear()
                 invalidate()
                 if (wasHoldingMic) listener?.onKeyUp(MIC_KEY)
                 return true
@@ -800,12 +1148,49 @@ class KeyboardView @JvmOverloads constructor(
             key.type != KeyType.SPACER && rect.contains(x, y)
         }
 
+    /**
+     * Emoji glyphs need a bigger cap height than letters: they are drawn from the
+     * system emoji font, whose ink box is much smaller than a latin one at the
+     * same text size.
+     */
+    private fun isEmojiLabel(label: String): Boolean {
+        if (label.isEmpty()) return false
+        val codePoint = label.codePointAt(0)
+        return codePoint in 0x1F1E6..0x1FAFF || // flags and the emoji planes
+            codePoint in 0x2600..0x27BF || // misc symbols and dingbats
+            codePoint in 0x2B00..0x2BFF ||
+            codePoint in 0x2300..0x23FF || // ⌚ ⏰ ⏳
+            codePoint in 0x2190..0x21FF ||
+            codePoint in 0x25A0..0x25FF
+    }
+
+    private fun categoryLabelRes(id: String?): Int = when (id) {
+        EmojiStore.RECENTS -> R.string.emoji_cat_recents
+        "smileys" -> R.string.emoji_cat_smileys
+        "people" -> R.string.emoji_cat_people
+        "animals" -> R.string.emoji_cat_animals
+        "food" -> R.string.emoji_cat_food
+        "travel" -> R.string.emoji_cat_travel
+        "activities" -> R.string.emoji_cat_activities
+        "objects" -> R.string.emoji_cat_objects
+        "symbols" -> R.string.emoji_cat_symbols
+        "flags" -> R.string.emoji_cat_flags
+        else -> R.string.key_emoji
+    }
+
     private companion object {
         const val MIC_ID = 10_000
         const val DELETE_INITIAL_MS = 400L
         const val DELETE_REPEAT_MS = 55L
+        const val ENTER_LONG_PRESS_MS = 400L
         const val MATRIX_ROWS = 6
         const val MATRIX_INACTIVE_OPACITY = 0.2f
+        const val MATRIX_BASELINE_ROWS = 2
+        const val EMOJI_COLUMNS = 10
+        const val EMOJI_GRID_ROWS = 2
+        const val EMOJI_PER_PAGE = EMOJI_COLUMNS * EMOJI_GRID_ROWS
+        const val DOTS_HEIGHT = 12f
         val MIC_KEY = Key(KeyType.MIC, "", 0, 1f, true)
+        val SPACER_KEY = Key(KeyType.SPACER, "", 0, 1f, false)
     }
 }

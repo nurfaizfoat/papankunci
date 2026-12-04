@@ -63,6 +63,10 @@ class ScicomImeService : InputMethodService(), KeyboardView.Listener {
 
     private var shiftOn = false
 
+    /** Personal-word rewrites, reloaded whenever an input view starts. */
+    @Volatile
+    private var personalWords: List<PersonalWord> = emptyList()
+
     override fun onCreateInputView(): View {
         // Match Gboard's IME window: full-screen with a transparent top and the
         // keyboard anchored at the bottom. MIUI's Recents composes a wrapped
@@ -129,6 +133,7 @@ class ScicomImeService : InputMethodService(), KeyboardView.Listener {
             keyboard.holdToTalk = mode == DictationMode.PUSH_TO_TALK
             keyboard.editorAction = EditorAction.from(info?.imeOptions ?: 0)
         }
+        personalWords = PersonalWords.read(this)
         warmUp(mode)
     }
 
@@ -178,8 +183,11 @@ class ScicomImeService : InputMethodService(), KeyboardView.Listener {
             KeyboardView.KeyType.ENTER -> sendEnter()
             // The microphone is driven by onKeyDown/onKeyUp so a hold can be detected.
             KeyboardView.KeyType.MIC -> Unit
-            // Page switches are handled inside KeyboardView; spacers never fire.
-            KeyboardView.KeyType.PAGE, KeyboardView.KeyType.SPACER -> Unit
+            // Page switches and emoji tabs are handled inside KeyboardView; spacers never fire.
+            KeyboardView.KeyType.PAGE,
+            KeyboardView.KeyType.TAB,
+            KeyboardView.KeyType.SPACER,
+            -> Unit
         }
     }
 
@@ -227,6 +235,15 @@ class ScicomImeService : InputMethodService(), KeyboardView.Listener {
             }
             DictationMode.LIVE -> toggleLive()
         }
+    }
+
+    /**
+     * Holding Enter types a literal line break even when the field's action is
+     * Send/Search/Go, so a chat box can still start a new line.
+     */
+    override fun onKeyLongPress(key: KeyboardView.Key) {
+        if (key.type != KeyboardView.KeyType.ENTER) return
+        currentInputConnection?.commitText("\n", 1)
     }
 
     private fun sendEnter() {
@@ -518,7 +535,10 @@ class ScicomImeService : InputMethodService(), KeyboardView.Listener {
 
     private fun showPartial(text: String) {
         if (!recording) return
-        currentInputConnection?.setComposingText(text, 1)
+        currentInputConnection?.setComposingText(
+            PersonalWords.rewrite(text, personalWords),
+            1,
+        )
     }
 
     /** Sends a smoothed loudness value to the mic key so it can breathe. */
@@ -539,8 +559,9 @@ class ScicomImeService : InputMethodService(), KeyboardView.Listener {
 
     private fun commitFinal(text: String) {
         val connection = currentInputConnection ?: return
+        val corrected = PersonalWords.rewrite(text, personalWords)
         connection.setComposingText("", 0)
-        if (text.isNotEmpty()) connection.commitText(text, 1)
+        if (corrected.isNotEmpty()) connection.commitText(corrected, 1)
     }
 
     /** Stops any capture and drops the text that has not been committed yet. */

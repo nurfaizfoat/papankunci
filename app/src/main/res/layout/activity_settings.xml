@@ -250,5 +250,45 @@
                 android:thumbTint="@color/switch_thumb"
                 android:trackTint="@color/switch_track" />
         </LinearLayout>
+
+        <View style="@style/SettingsDivider" />
+
+        <TextView
+            style="@style/SettingsHeader"
+            android:layout_marginTop="32dp"
+            android:text="@string/section_personal_words" />
+
+        <TextView
+            style="@style/RowSummary"
+            android:text="@string/personal_words_help" />
+
+        <LinearLayout
+            android:id="@+id/personal_words_list"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical" />
+
+        <LinearLayout
+            android:id="@+id/personal_words_add_row"
+            style="@style/SettingsRow"
+            android:background="?android:attr/selectableItemBackground"
+            android:clickable="true"
+            android:focusable="true">
+
+            <TextView
+                style="@style/RowTitle"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="@string/personal_words_add" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:contentDescription="@null"
+                android:text="+"
+                android:textColor="@color/brand"
+                android:textSize="24sp" />
+        </LinearLayout>
     </LinearLayout>
 </ScrollView>

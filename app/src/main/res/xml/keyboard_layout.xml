@@ -39,7 +39,8 @@
         <key type="del" icon="backspace" width="1.4" />
     </row>
     <row>
-        <key type="page" label="\?123" width="1.4" />
+        <key type="page" label="\?123" page="symbols" width="1.4" />
+        <key type="page" label="😀" page="emoji" width="1.0" />
         <key type="letter" label="," width="0.9" />
         <key type="space" width="3.6" />
         <key type="letter" label="." width="0.9" />

@@ -2,27 +2,34 @@ package com.nurfaizfoat.scicomkeyboard
 
 import android.Manifest
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Outline
 import android.graphics.Typeface
 import android.os.Bundle
 import android.provider.Settings
+import android.text.InputType
 import android.text.SpannableString
 import android.text.Spanned
 import android.text.style.ForegroundColorSpan
 import android.text.style.RelativeSizeSpan
 import android.text.style.StyleSpan
+import android.util.TypedValue
+import android.view.Gravity
 import android.view.View
 import android.view.ViewOutlineProvider
 import android.view.inputmethod.InputMethodManager
 import android.widget.Button
+import android.widget.EditText
+import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.RadioButton
 import android.widget.RadioGroup
 import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
+import kotlin.math.roundToInt
 
 /**
  * Launcher activity: keyboard status/switch, microphone permission, dictation
@@ -45,6 +52,8 @@ class SettingsActivity : Activity() {
     private lateinit var punctuationRow: View
     private lateinit var keepPunctuation: Switch
     private lateinit var keyboardPreview: KeyboardView
+    private lateinit var personalWordsList: LinearLayout
+    private lateinit var personalWordsAddRow: View
 
     private var mode = DictationMode.PUSH_TO_TALK
     private var downloading = false
@@ -71,6 +80,8 @@ class SettingsActivity : Activity() {
         punctuationRow = findViewById(R.id.punctuation_row)
         keepPunctuation = findViewById(R.id.keep_punctuation)
         keyboardPreview = findViewById(R.id.keyboard_preview)
+        personalWordsList = findViewById(R.id.personal_words_list)
+        personalWordsAddRow = findViewById(R.id.personal_words_add_row)
 
         val appIcon = findViewById<View>(R.id.app_icon)
         appIcon.clipToOutline = true
@@ -107,6 +118,7 @@ class SettingsActivity : Activity() {
         }
         modelDownload.setOnClickListener { downloadModel() }
         punctuationRow.setOnClickListener { keepPunctuation.toggle() }
+        personalWordsAddRow.setOnClickListener { showAddWord() }
         modeGroup.setOnCheckedChangeListener { _, checkedId ->
             mode = if (checkedId == R.id.mode_push_to_talk) {
                 DictationMode.PUSH_TO_TALK
@@ -130,6 +142,7 @@ class SettingsActivity : Activity() {
         val checked = if (mode == DictationMode.PUSH_TO_TALK) R.id.mode_push_to_talk else R.id.mode_live
         if (modeGroup.checkedRadioButtonId != checked) modeGroup.check(checked)
         refresh()
+        refreshPersonalWords()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -287,6 +300,89 @@ class SettingsActivity : Activity() {
             )
         }
     }
+
+    /** Rebuilds the personal-word rows. Small lists, so plain views beat a RecyclerView. */
+    private fun refreshPersonalWords() {
+        val words = PersonalWords.read(this)
+        personalWordsList.removeAllViews()
+        for (word in words) {
+            personalWordsList.addView(personalWordRow(word))
+            personalWordsList.addView(
+                View(this).apply { setBackgroundColor(getColor(R.color.surface_3)) },
+                LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(1)),
+            )
+        }
+    }
+
+    private fun personalWordRow(word: PersonalWord): View {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = dp(52)
+        }
+        row.addView(
+            TextView(this).apply {
+                text = getString(R.string.personal_words_pair, word.heard, word.written)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+                setTextColor(getColor(R.color.text))
+            },
+            LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f),
+        )
+        row.addView(
+            Button(this, null, android.R.attr.borderlessButtonStyle).apply {
+                text = "×"
+                contentDescription = getString(R.string.personal_words_remove, word.heard)
+                setTextColor(getColor(R.color.text_muted))
+                setOnClickListener {
+                    PersonalWords.remove(this@SettingsActivity, word)
+                    refreshPersonalWords()
+                }
+            },
+        )
+        return row
+    }
+
+    private fun showAddWord() {
+        val heard = EditText(this).apply {
+            hint = getString(R.string.personal_words_heard)
+            inputType = InputType.TYPE_CLASS_TEXT
+            setSingleLine()
+        }
+        val written = EditText(this).apply {
+            hint = getString(R.string.personal_words_written)
+            inputType = InputType.TYPE_CLASS_TEXT
+            setSingleLine()
+        }
+        val fields = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(24), dp(4), dp(24), 0)
+            addView(heard)
+            addView(written)
+        }
+        val dialog = AlertDialog.Builder(this)
+            .setTitle(R.string.personal_words_add_title)
+            .setView(fields)
+            .setPositiveButton(android.R.string.ok, null)
+            .setNegativeButton(android.R.string.cancel, null)
+            .create()
+        // Keep the dialog open when the fields are empty.
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val from = heard.text.toString().trim()
+                val to = written.text.toString().trim()
+                if (from.isEmpty() || to.isEmpty()) {
+                    toast(getString(R.string.personal_words_missing))
+                } else {
+                    PersonalWords.put(this, from, to)
+                    dialog.dismiss()
+                    refreshPersonalWords()
+                }
+            }
+        }
+        dialog.show()
+    }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).roundToInt()
 
     private fun toast(message: String) {
         Toast.makeText(this, message, Toast.LENGTH_SHORT).show()

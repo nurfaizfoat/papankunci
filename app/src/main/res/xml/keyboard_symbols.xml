@@ -26,7 +26,7 @@
         <key type="letter" label="+" />
     </row>
     <row>
-        <key type="page" label="ABC" width="1.4" />
+        <key type="page" label="ABC" page="letters" width="1.4" />
         <key type="letter" label="&quot;" />
         <key type="letter" label="'" />
         <key type="letter" label=":" />
@@ -37,7 +37,7 @@
         <key type="del" icon="backspace" width="1.4" />
     </row>
     <row>
-        <key type="page" label="ABC" width="1.4" />
+        <key type="page" label="ABC" page="letters" width="1.4" />
         <key type="letter" label="," width="0.9" />
         <key type="space" width="3.6" />
         <key type="letter" label="." width="0.9" />

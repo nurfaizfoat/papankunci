@@ -41,6 +41,16 @@
     <string name="keep_punctuation">Punctuation</string>
     <string name="keep_punctuation_summary">Keep commas and full stops.</string>
 
+    <string name="section_personal_words">Personal words</string>
+    <string name="personal_words_help">Names and words the model mishears. Dictation rewrites what it heard to what you type here.</string>
+    <string name="personal_words_add">Add a word</string>
+    <string name="personal_words_pair">%1$s → %2$s</string>
+    <string name="personal_words_remove">Remove %1$s</string>
+    <string name="personal_words_heard">When it hears…</string>
+    <string name="personal_words_written">Type this instead…</string>
+    <string name="personal_words_add_title">Add a personal word</string>
+    <string name="personal_words_missing">Fill in both words.</string>
+
     <string name="keyboard_hint_hold">Hold to talk</string>
     <string name="keyboard_hint_tap">Tap to talk</string>
 
@@ -57,6 +67,18 @@
     <string name="key_enter">enter</string>
     <string name="key_symbols">symbols and numbers</string>
     <string name="key_letters">letters</string>
+    <string name="key_emoji">emoji</string>
+    <string name="emoji_cat_recents">recent emoji</string>
+    <string name="emoji_cat_smileys">smileys and faces</string>
+    <string name="emoji_cat_people">people and hands</string>
+    <string name="emoji_cat_animals">animals and nature</string>
+    <string name="emoji_cat_food">food and drink</string>
+    <string name="emoji_cat_travel">travel and places</string>
+    <string name="emoji_cat_activities">activities and music</string>
+    <string name="emoji_cat_objects">objects</string>
+    <string name="emoji_cat_symbols">symbols and hearts</string>
+    <string name="emoji_cat_flags">flags</string>
+    <string name="emoji_recents_empty">Emoji you use show up here</string>
     <string name="mic_start">start voice typing</string>
     <string name="mic_stop">stop voice typing</string>
 
