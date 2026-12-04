@@ -4,13 +4,19 @@ import android.Manifest
 import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.content.res.ColorStateList
+import android.graphics.Typeface
 import android.os.Bundle
 import android.provider.Settings
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
+import android.text.style.RelativeSizeSpan
+import android.text.style.StyleSpan
 import android.view.View
 import android.view.inputmethod.InputMethodManager
 import android.widget.Button
 import android.widget.ProgressBar
+import android.widget.RadioButton
 import android.widget.RadioGroup
 import android.widget.Switch
 import android.widget.TextView
@@ -23,25 +29,25 @@ import android.widget.Toast
  */
 class SettingsActivity : Activity() {
 
-    private lateinit var permissionStatus: TextView
-    private lateinit var permissionButton: Button
-    private lateinit var permissionDot: View
+    private lateinit var keyboardRow: View
+    private lateinit var keyboardSummary: TextView
+    private lateinit var permissionRow: View
+    private lateinit var permissionSummary: TextView
+    private lateinit var permissionChevron: View
     private lateinit var modeGroup: RadioGroup
-    private lateinit var modeHint: TextView
-    private lateinit var modelStatus: TextView
-    private lateinit var modelButton: Button
-    private lateinit var modelDot: View
+    private lateinit var modePushToTalk: RadioButton
+    private lateinit var modeLive: RadioButton
+    private lateinit var modelSummary: TextView
+    private lateinit var modelDownload: Button
     private lateinit var modelProgress: ProgressBar
+    private lateinit var punctuationRow: View
     private lateinit var keepPunctuation: Switch
-    private lateinit var keyboardStatus: TextView
-    private lateinit var keyboardDot: View
-    private lateinit var keyboardEnable: Button
-    private lateinit var keyboardOpen: Button
     private lateinit var keyboardPreview: KeyboardView
 
     private var mode = DictationMode.PUSH_TO_TALK
     private var downloading = false
     private var keyboardEnabled = false
+    private var keyboardActive = false
 
     private fun store(): ModelStore = ModelStore(this, mode.model)
 
@@ -49,43 +55,42 @@ class SettingsActivity : Activity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_settings)
 
-        permissionStatus = findViewById(R.id.permission_status)
-        permissionButton = findViewById(R.id.permission_button)
-        permissionDot = findViewById(R.id.permission_dot)
+        keyboardRow = findViewById(R.id.keyboard_row)
+        keyboardSummary = findViewById(R.id.keyboard_summary)
+        permissionRow = findViewById(R.id.permission_row)
+        permissionSummary = findViewById(R.id.permission_summary)
+        permissionChevron = findViewById(R.id.permission_chevron)
         modeGroup = findViewById(R.id.mode_group)
-        modeHint = findViewById(R.id.mode_hint)
-        modelStatus = findViewById(R.id.model_status)
-        modelButton = findViewById(R.id.model_button)
-        modelDot = findViewById(R.id.model_dot)
+        modePushToTalk = findViewById(R.id.mode_push_to_talk)
+        modeLive = findViewById(R.id.mode_live)
+        modelSummary = findViewById(R.id.model_summary)
+        modelDownload = findViewById(R.id.model_download)
         modelProgress = findViewById(R.id.model_progress)
+        punctuationRow = findViewById(R.id.punctuation_row)
         keepPunctuation = findViewById(R.id.keep_punctuation)
-        keyboardStatus = findViewById(R.id.keyboard_status)
-        keyboardDot = findViewById(R.id.keyboard_dot)
-        keyboardEnable = findViewById(R.id.keyboard_enable)
-        keyboardOpen = findViewById(R.id.keyboard_open)
         keyboardPreview = findViewById(R.id.keyboard_preview)
 
         // A non-interactive miniature of the real keyboard, so the theme is visible here.
         keyboardPreview.isEnabled = false
+        modePushToTalk.text = modeLabel(
+            getString(R.string.mode_push_to_talk),
+            getString(R.string.mode_push_to_talk_summary),
+        )
+        modeLive.text = modeLabel(
+            getString(R.string.mode_live),
+            getString(R.string.mode_live_summary),
+        )
 
-        permissionButton.setOnClickListener {
-            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQUEST_MIC)
-        }
-        modelButton.setOnClickListener { downloadModel() }
-        keyboardEnable.setOnClickListener {
-            if (keyboardEnabled) {
-                val imm = getSystemService(InputMethodManager::class.java)
-                if (imm == null) {
-                    openKeyboardSettings()
-                } else {
-                    runCatching { imm.showInputMethodPicker() }
-                        .onFailure { openKeyboardSettings() }
-                }
-            } else {
-                openKeyboardSettings()
+        keyboardRow.setOnClickListener { onKeyboardRow() }
+        permissionRow.setOnClickListener {
+            if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) !=
+                PackageManager.PERMISSION_GRANTED
+            ) {
+                requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQUEST_MIC)
             }
         }
-        keyboardOpen.setOnClickListener { openKeyboardSettings() }
+        modelDownload.setOnClickListener { downloadModel() }
+        punctuationRow.setOnClickListener { keepPunctuation.toggle() }
         modeGroup.setOnCheckedChangeListener { _, checkedId ->
             mode = if (checkedId == R.id.mode_push_to_talk) {
                 DictationMode.PUSH_TO_TALK
@@ -113,7 +118,7 @@ class SettingsActivity : Activity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (hasFocus && ::keyboardStatus.isInitialized) refreshKeyboard()
+        if (hasFocus && ::keyboardSummary.isInitialized) refreshKeyboard()
     }
 
     override fun onRequestPermissionsResult(
@@ -127,37 +132,20 @@ class SettingsActivity : Activity() {
 
     private fun refresh() {
         refreshKeyboard()
+
         val granted = checkSelfPermission(Manifest.permission.RECORD_AUDIO) ==
             PackageManager.PERMISSION_GRANTED
-        permissionStatus.text = getString(
-            if (granted) R.string.permission_status_granted else R.string.permission_status_missing,
+        permissionSummary.text = getString(
+            if (granted) R.string.permission_summary_allowed else R.string.permission_summary_missing,
         )
-        permissionStatus.setTextColor(getColor(if (granted) R.color.brand else R.color.attention))
-        permissionDot.backgroundTintList = ColorStateList.valueOf(
-            getColor(if (granted) R.color.brand else R.color.attention),
-        )
-        permissionButton.visibility = if (granted) View.GONE else View.VISIBLE
+        permissionSummary.setTextColor(getColor(R.color.text_muted))
+        permissionChevron.visibility = if (granted) View.GONE else View.VISIBLE
+        permissionRow.isClickable = !granted
+        permissionRow.isFocusable = !granted
 
-        modeHint.text = getString(
-            if (mode == DictationMode.PUSH_TO_TALK) {
-                R.string.mode_push_to_talk_summary
-            } else {
-                R.string.mode_live_summary
-            },
-        )
         keyboardPreview.holdToTalk = mode == DictationMode.PUSH_TO_TALK
 
-        if (!downloading) {
-            val ready = store().isReady()
-            modelStatus.text = getString(
-                if (ready) R.string.model_status_ready else R.string.model_status_missing,
-            )
-            modelStatus.setTextColor(getColor(if (ready) R.color.brand else R.color.text_muted))
-            modelDot.backgroundTintList = ColorStateList.valueOf(
-                getColor(if (ready) R.color.brand else R.color.text_muted),
-            )
-            modelButton.visibility = if (ready) View.GONE else View.VISIBLE
-        }
+        if (!downloading) refreshModel()
     }
 
     private fun refreshKeyboard() {
@@ -169,22 +157,44 @@ class SettingsActivity : Activity() {
             contentResolver,
             Settings.Secure.DEFAULT_INPUT_METHOD,
         )?.startsWith(packageName) == true
-        val active = keyboardEnabled && current
-
-        val status = when {
-            active -> R.string.keyboard_status_active
-            keyboardEnabled -> R.string.keyboard_status_enabled
-            else -> R.string.keyboard_status_off
-        }
-        keyboardStatus.text = getString(status)
-        keyboardStatus.setTextColor(getColor(if (keyboardEnabled) R.color.brand else R.color.attention))
-        keyboardDot.backgroundTintList = ColorStateList.valueOf(
-            getColor(if (keyboardEnabled) R.color.brand else R.color.attention),
+        keyboardActive = keyboardEnabled && current
+        keyboardSummary.text = getString(
+            when {
+                keyboardActive -> R.string.keyboard_summary_active
+                keyboardEnabled -> R.string.keyboard_summary_enabled
+                else -> R.string.keyboard_summary_off
+            },
         )
+        keyboardSummary.setTextColor(getColor(R.color.text_muted))
+    }
 
-        keyboardEnable.visibility = if (active) View.GONE else View.VISIBLE
-        keyboardEnable.setText(if (keyboardEnabled) R.string.keyboard_switch else R.string.keyboard_enable)
-        keyboardOpen.visibility = if (active) View.VISIBLE else View.GONE
+    private fun refreshModel() {
+        val ready = store().isReady()
+        if (ready) {
+            val variant = getString(
+                if (mode == DictationMode.PUSH_TO_TALK) R.string.model_v6 else R.string.model_streaming,
+            )
+            modelSummary.text = getString(R.string.model_summary_ready, variant)
+        } else {
+            modelSummary.text = getString(R.string.model_summary_missing)
+        }
+        modelSummary.setTextColor(getColor(R.color.text_muted))
+        modelDownload.visibility = if (ready) View.GONE else View.VISIBLE
+        modelDownload.isEnabled = true
+    }
+
+    private fun onKeyboardRow() {
+        if (keyboardActive || !keyboardEnabled) {
+            openKeyboardSettings()
+            return
+        }
+        val imm = getSystemService(InputMethodManager::class.java)
+        if (imm == null) {
+            openKeyboardSettings()
+        } else {
+            runCatching { imm.showInputMethodPicker() }
+                .onFailure { openKeyboardSettings() }
+        }
     }
 
     private fun openKeyboardSettings() {
@@ -196,9 +206,11 @@ class SettingsActivity : Activity() {
         downloading = true
         val downloadStore = store()
         setModeControlsEnabled(false)
-        modelButton.isEnabled = false
+        modelDownload.visibility = View.GONE
         modelProgress.visibility = View.VISIBLE
         modelProgress.progress = 0
+        modelSummary.text = getString(R.string.model_summary_downloading)
+        modelSummary.setTextColor(getColor(R.color.text_muted))
 
         Thread {
             try {
@@ -207,21 +219,20 @@ class SettingsActivity : Activity() {
                 }
                 runOnUiThread {
                     downloading = false
-                    setModeControlsEnabled(true)
-                    modelButton.isEnabled = true
                     modelProgress.visibility = View.GONE
+                    setModeControlsEnabled(true)
                     refresh()
                     toast(getString(R.string.model_ready))
                 }
             } catch (error: Exception) {
                 runOnUiThread {
                     downloading = false
-                    setModeControlsEnabled(true)
-                    modelButton.isEnabled = true
                     modelProgress.visibility = View.GONE
-                    modelStatus.text = getString(R.string.model_failed)
-                    modelStatus.setTextColor(getColor(R.color.record))
-                    modelDot.backgroundTintList = ColorStateList.valueOf(getColor(R.color.record))
+                    setModeControlsEnabled(true)
+                    modelSummary.text = getString(R.string.model_summary_failed)
+                    modelSummary.setTextColor(getColor(R.color.record))
+                    modelDownload.visibility = View.VISIBLE
+                    modelDownload.isEnabled = true
                     toast(getString(R.string.model_download_failed))
                 }
             }
@@ -231,6 +242,31 @@ class SettingsActivity : Activity() {
     private fun setModeControlsEnabled(enabled: Boolean) {
         for (index in 0 until modeGroup.childCount) {
             modeGroup.getChildAt(index).isEnabled = enabled
+        }
+    }
+
+    private fun modeLabel(title: String, summary: String): CharSequence {
+        val text = "$title\n$summary"
+        val start = title.length + 1
+        return SpannableString(text).apply {
+            setSpan(
+                RelativeSizeSpan(0.82f),
+                start,
+                text.length,
+                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
+            )
+            setSpan(
+                ForegroundColorSpan(getColor(R.color.text_muted)),
+                start,
+                text.length,
+                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
+            )
+            setSpan(
+                StyleSpan(Typeface.NORMAL),
+                start,
+                text.length,
+                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
+            )
         }
     }
 

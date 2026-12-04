@@ -601,7 +601,7 @@ class ScicomImeService : InputMethodService(), KeyboardView.Listener {
 
     @Suppress("DEPRECATION") // Custom toast views are the only way to show the Scicom mark.
     private fun toast(message: String) {
-        val view = LayoutInflater.from(this).inflate(R.layout.toast_scicom, null)
+        val view = LayoutInflater.from(this).inflate(R.layout.toast_scicom, FrameLayout(this), false)
         view.findViewById<TextView>(R.id.toast_text).text = message
         Toast(this).apply {
             duration = Toast.LENGTH_SHORT

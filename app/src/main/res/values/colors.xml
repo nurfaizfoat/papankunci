@@ -2,7 +2,7 @@
 <resources>
 
     <!-- Light Gboard-style surface: white keys, soft grey panel, one blue signal. -->
-    <color name="ink">#F4F5F7</color>
+    <color name="ink">#FFFFFF</color>
     <color name="surface">#FFFFFF</color>
     <color name="surface_2">#F1F3F4</color>
     <color name="surface_3">#E8EAED</color>
@@ -12,7 +12,6 @@
     <color name="text_muted">#5F6368</color>
     <color name="brand">#0B57D0</color>
     <color name="brand_pressed">#0842A0</color>
-    <color name="attention">#E8710A</color>
     <color name="record">#D93025</color>
     <color name="recording">#34B7F1</color>
     <color name="matrix_bg">#16181D</color>

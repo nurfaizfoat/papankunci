@@ -4,27 +4,24 @@
     <string name="ime_label">Scicom Keyboard</string>
     <string name="ime_subtype_label">Malay &amp; English voice input</string>
 
-    <string name="settings_title">Scicom</string>
+    <string name="settings_title">Scicom Keyboard</string>
     <string name="settings_intro">Malay + English · on device</string>
-    <string name="preview_label">PREVIEW</string>
+    <string name="preview_label">Preview</string>
 
-    <string name="section_keyboard">KEYBOARD</string>
-    <string name="section_mic">MIC</string>
-    <string name="section_voice">VOICE</string>
-    <string name="section_model">MODEL</string>
-    <string name="section_options">OPTIONS</string>
+    <string name="section_keyboard">Keyboard</string>
+    <string name="section_mic">Microphone</string>
+    <string name="section_voice">Voice input</string>
+    <string name="section_model">Model</string>
+    <string name="section_options">Options</string>
 
     <string name="keyboard_title">Scicom Keyboard</string>
-    <string name="keyboard_status_active">Active</string>
-    <string name="keyboard_status_enabled">Enabled</string>
-    <string name="keyboard_status_off">Off</string>
-    <string name="keyboard_enable">Enable keyboard</string>
-    <string name="keyboard_switch">Switch keyboard</string>
+    <string name="keyboard_summary_active">Active</string>
+    <string name="keyboard_summary_enabled">Enabled · Tap to switch</string>
+    <string name="keyboard_summary_off">Off · Tap to enable</string>
 
-    <string name="permission_title">Microphone</string>
-    <string name="permission_status_missing">Needed</string>
-    <string name="permission_status_granted">Allowed</string>
-    <string name="permission_grant">Allow microphone</string>
+    <string name="permission_title">Microphone access</string>
+    <string name="permission_summary_allowed">Allowed</string>
+    <string name="permission_summary_missing">Not allowed · Tap to allow</string>
 
     <string name="mode_push_to_talk">Push to talk</string>
     <string name="mode_push_to_talk_summary">Hold, speak, release.</string>
@@ -32,16 +29,16 @@
     <string name="mode_live_summary">Tap to start and stop.</string>
 
     <string name="model_title">Voice model</string>
-    <string name="model_status_missing">52 MB</string>
-    <string name="model_status_ready">Ready</string>
-    <string name="model_download">Download model</string>
-    <string name="model_failed">Download failed</string>
-    <string name="model_ready_try_again">Model ready. Press the microphone again.</string>
+    <string name="model_summary_ready">Ready · %1$s</string>
+    <string name="model_summary_missing">Not downloaded · 52 MB</string>
+    <string name="model_summary_downloading">Downloading…</string>
+    <string name="model_summary_failed">Download failed</string>
+    <string name="model_v6">v6</string>
+    <string name="model_streaming">Streaming 320 ms</string>
+    <string name="model_download">Download</string>
 
     <string name="keep_punctuation">Punctuation</string>
     <string name="keep_punctuation_summary">Keep commas and full stops.</string>
-
-    <string name="keyboard_settings">Keyboard settings</string>
 
     <string name="keyboard_hint_hold">Hold to talk</string>
     <string name="keyboard_hint_tap">Tap to talk</string>
@@ -65,6 +62,7 @@
     <string name="mic_permission_needed">Grant microphone access in Settings first.</string>
     <string name="model_downloading">Downloading the Scicom model…</string>
     <string name="model_ready">Model ready.</string>
+    <string name="model_ready_try_again">Model ready. Press the microphone again.</string>
     <string name="model_download_failed">Model download failed.</string>
     <string name="listening">Listening…</string>
     <string name="stopped">Stopped.</string>
