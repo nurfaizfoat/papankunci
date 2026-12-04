@@ -429,34 +429,43 @@ class KeyboardView @JvmOverloads constructor(
     }
 
     private fun drawMatrixKey(canvas: Canvas) {
-        val insetX = 10f * density
+        val insetX = 8f * density
         val insetY = 2f * density
         val keyWidth = (matrixKeyRect.width() - 2 * insetX).coerceAtLeast(1f)
         val keyHeight = (matrixKeyRect.height() - 2 * insetY).coerceAtLeast(1f)
-        val unitWidth = MATRIX_COLUMNS + (MATRIX_COLUMNS - 1) * 0.5f
-        val unitHeight = MATRIX_ROWS + (MATRIX_ROWS - 1) * 0.5f
-        val side = minOf(toolbarHeight * MATRIX_DOT_SCALE, keyWidth / unitWidth, keyHeight / unitHeight)
-        val dotGap = side * 0.5f
-        val matrixWidth = MATRIX_COLUMNS * side + (MATRIX_COLUMNS - 1) * dotGap
-        val matrixHeight = MATRIX_ROWS * side + (MATRIX_ROWS - 1) * dotGap
+        val dotSize = keyHeight / (MATRIX_ROWS + (MATRIX_ROWS - 1) * 0.5f)
+        val dotGap = dotSize * 0.5f
+        var columns = floor((keyWidth + dotGap) / (dotSize + dotGap)).toInt()
+        if (columns % 2 == 0) columns--
+        columns = columns.coerceAtLeast(3)
+        val matrixWidth = columns * dotSize + (columns - 1) * dotGap
         val left = matrixKeyRect.left + (matrixKeyRect.width() - matrixWidth) / 2f
-        val top = matrixKeyRect.top + (matrixKeyRect.height() - matrixHeight) / 2f
-        drawMatrixCells(canvas, left, top, side, dotGap)
+        val top = matrixKeyRect.top + insetY
+        drawMatrixCells(canvas, left, top, dotSize, dotGap, columns)
     }
 
     /**
-     * Port of voxtype-ui's DotMatrix: a 27×6 square-dot hill. The centre columns
-     * carry the loudest dots, outer shoulders taper away, and inactive dots stay
-     * at 20% so the silhouette is always readable. Counts jitter at 25 Hz with a
-     * monotone climb to the centre, so syllables ripple outward.
+     * Port of voxtype-ui's DotMatrix: a square-dot hill. The reference is 27×6;
+     * here the dot size fills the key height and the column count grows to fill
+     * its width, with the capacity silhouette resampled to that count. The
+     * centre columns carry the loudest dots, outer shoulders taper away, and
+     * inactive dots stay at 20% so the grid is always readable.
      */
-    private fun drawMatrixCells(canvas: Canvas, left: Float, top: Float, side: Float, gap: Float) {
-        val counts = activeCounts(inputLevel, SystemClock.uptimeMillis() / 1000f)
+    private fun drawMatrixCells(
+        canvas: Canvas,
+        left: Float,
+        top: Float,
+        side: Float,
+        gap: Float,
+        columns: Int,
+    ) {
+        val capacities = capacitiesFor(columns)
+        val counts = activeCounts(inputLevel, SystemClock.uptimeMillis() / 1000f, capacities)
         val step = side + gap
-        for (column in 0 until MATRIX_COLUMNS) {
+        for (column in 0 until columns) {
             val count = counts[column]
             val start = startRow(count)
-            val horizontal = horizontalOpacity(column)
+            val horizontal = horizontalOpacity(column, columns)
             for (row in 0 until MATRIX_ROWS) {
                 val opacity = if (row < start || row >= start + count) {
                     MATRIX_INACTIVE_OPACITY
@@ -478,33 +487,62 @@ class KeyboardView @JvmOverloads constructor(
         }
     }
 
-    private fun activeCounts(amplitude: Float, time: Float): IntArray {
+    private fun activeCounts(amplitude: Float, time: Float, capacities: IntArray): IntArray {
         val level = amplitude.coerceIn(0f, 1f)
-        if (level >= 0.95f) return matrixCapacities.copyOf()
-        val result = IntArray(MATRIX_COLUMNS)
+        if (level >= 0.95f) return capacities.copyOf()
+        val columns = capacities.size
+        val result = IntArray(columns)
+        val center = (columns - 1) / 2
         var previous = 1
         val jitterFrame = floor(time * 25f).toInt()
-        for (column in 0..13) {
-            val weight = 0.85f + 0.15f * (1f - abs(column - 13) / 13f)
+        for (column in 0..center) {
+            val weight = 0.85f + 0.15f * (1f - abs(column - center) / center.coerceAtLeast(1))
             val jitter = noise(column + jitterFrame * 17) * 0.45f * level
-            val count = (1f + level * (matrixCapacities[column] - 1) * weight + jitter)
+            val count = (1f + level * (capacities[column] - 1) * weight + jitter)
                 .roundToInt()
-                .coerceIn(previous, matrixCapacities[column])
+                .coerceIn(previous, capacities[column])
             result[column] = count
-            result[26 - column] = count
+            result[columns - 1 - column] = count
             previous = count
         }
         return result
     }
 
+    private var cachedColumns = -1
+    private var cachedCapacities = IntArray(0)
+
+    /** Linear resample of the 27-column Voxtype silhouette to any odd width. */
+    private fun capacitiesFor(columns: Int): IntArray {
+        if (columns == cachedColumns) return cachedCapacities
+        val last = matrixCapacities.size - 1
+        val result = IntArray(columns)
+        for (column in 0 until columns) {
+            val position = if (columns == 1) {
+                last / 2f
+            } else {
+                column.toFloat() / (columns - 1) * last
+            }
+            val lower = floor(position).toInt().coerceIn(0, last)
+            val upper = (lower + 1).coerceAtMost(last)
+            val fraction = position - lower
+            val value = matrixCapacities[lower] * (1f - fraction) + matrixCapacities[upper] * fraction
+            result[column] = value.roundToInt().coerceIn(1, MATRIX_ROWS)
+        }
+        cachedColumns = columns
+        cachedCapacities = result
+        return result
+    }
+
     private fun startRow(count: Int): Int = ((MATRIX_ROWS - count) / 2f).roundToInt()
 
-    private fun horizontalOpacity(column: Int): Float {
-        val distance = abs(column - 13)
+    private fun horizontalOpacity(column: Int, columns: Int): Float {
+        val center = (columns - 1) / 2f
+        val unit = ((columns - 1) / 2f).coerceAtLeast(1f)
+        val normalized = abs(column - center) / unit
         return when {
-            distance <= 2 -> 1f
-            distance <= 5 -> 0.8f
-            distance <= 8 -> 0.6f
+            normalized <= 0.155f -> 1f
+            normalized <= 0.385f -> 0.8f
+            normalized <= 0.615f -> 0.6f
             else -> 0.4f
         }
     }
@@ -747,9 +785,7 @@ class KeyboardView @JvmOverloads constructor(
         const val MIC_ID = 10_000
         const val DELETE_INITIAL_MS = 400L
         const val DELETE_REPEAT_MS = 55L
-        const val MATRIX_COLUMNS = 27
         const val MATRIX_ROWS = 6
-        const val MATRIX_DOT_SCALE = 0.075f
         const val MATRIX_INACTIVE_OPACITY = 0.2f
         val MIC_KEY = Key(KeyType.MIC, "", 0, 1f, true)
     }
