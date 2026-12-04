@@ -347,8 +347,11 @@ class KeyboardView @JvmOverloads constructor(
         toolbarHeight = height * 0.19f
         hintPaint.textSize = toolbarHeight * 0.30f
         val voiceInsetY = toolbarHeight * 0.13f
-        val barTop = voiceInsetY
-        val barBottom = toolbarHeight - voiceInsetY
+        val voiceKeyHeight = toolbarHeight - 2f * voiceInsetY
+        val rowTop = toolbarHeight + padding + gap / 2f
+        val voiceGapY = ((rowTop - voiceKeyHeight) / 2f).coerceAtLeast(padding)
+        val barTop = voiceGapY
+        val barBottom = rowTop - voiceGapY
         val barLeft = padding
         val barRight = width - padding
         val buttonWidth = hintPaint.measureText(
