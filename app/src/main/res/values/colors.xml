@@ -2,7 +2,7 @@
 <resources>
 
     <!-- Light Gboard-style surface: white keys, soft grey panel, one blue signal. -->
-    <color name="ink">#FFFFFF</color>
+    <color name="ink">#F1F3F4</color>
     <color name="surface">#FFFFFF</color>
     <color name="surface_2">#F1F3F4</color>
     <color name="surface_3">#E8EAED</color>

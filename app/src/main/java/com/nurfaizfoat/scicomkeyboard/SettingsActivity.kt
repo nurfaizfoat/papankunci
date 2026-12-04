@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Outline
 import android.graphics.Typeface
 import android.os.Bundle
 import android.provider.Settings
@@ -13,6 +14,7 @@ import android.text.style.ForegroundColorSpan
 import android.text.style.RelativeSizeSpan
 import android.text.style.StyleSpan
 import android.view.View
+import android.view.ViewOutlineProvider
 import android.view.inputmethod.InputMethodManager
 import android.widget.Button
 import android.widget.ProgressBar
@@ -69,6 +71,20 @@ class SettingsActivity : Activity() {
         punctuationRow = findViewById(R.id.punctuation_row)
         keepPunctuation = findViewById(R.id.keep_punctuation)
         keyboardPreview = findViewById(R.id.keyboard_preview)
+
+        val appIcon = findViewById<View>(R.id.app_icon)
+        appIcon.clipToOutline = true
+        appIcon.outlineProvider = object : ViewOutlineProvider() {
+            override fun getOutline(view: View, outline: Outline) {
+                outline.setRoundRect(
+                    0,
+                    0,
+                    view.width,
+                    view.height,
+                    12f * resources.displayMetrics.density,
+                )
+            }
+        }
 
         // A non-interactive miniature of the real keyboard, so the theme is visible here.
         keyboardPreview.isEnabled = false
