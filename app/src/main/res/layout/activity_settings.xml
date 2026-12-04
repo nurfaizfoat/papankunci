@@ -193,13 +193,6 @@
                     style="@style/RowSummary" />
             </LinearLayout>
 
-            <TextView
-                android:id="@+id/model_status"
-                style="@style/RowSummary"
-                android:layout_marginStart="16dp"
-                android:text="@string/model_status_ready"
-                android:visibility="gone" />
-
             <Button
                 android:id="@+id/model_download"
                 style="@style/Button.Text"

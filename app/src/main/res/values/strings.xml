@@ -31,7 +31,7 @@
     <string name="model_title">Voice model</string>
     <string name="model_name">Scicom-intl/Tiny-Malaysian-STT-Transducer</string>
     <string name="model_status_ready">Ready</string>
-    <string name="model_summary_ready">%1$s %2$s</string>
+    <string name="model_summary_ready">%1$s %2$s · %3$s</string>
     <string name="model_summary_missing">Not downloaded · 52 MB</string>
     <string name="model_summary_downloading">Downloading…</string>
     <string name="model_summary_failed">Download failed</string>
