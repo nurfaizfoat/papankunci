@@ -28,9 +28,6 @@
     <color name="key_text">@color/text</color>
     <color name="key_text_muted">@color/text_muted</color>
     <color name="mic_recording">@color/record</color>
-    <color name="mic_idle_bg">#E8F0FE</color>
-    <color name="mic_pressed_bg">#D2E3FC</color>
     <color name="toolbar_bg">@color/surface</color>
-    <color name="toolbar_border">#E3E6EA</color>
     <color name="accent">@color/brand</color>
 </resources>

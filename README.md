@@ -5,7 +5,7 @@ entirely on the device. Speech goes through **Scicom Tiny Malaysian STT**
 (Zipformer transducer, Apache-2.0) via `sherpa-onnx` — no cloud, no API key, no audio
 leaving the phone.
 
-Push-to-talk (the default) records while the voice-bar microphone is held and transcribes
+Push-to-talk (the default) records while the voice bar is held and transcribes
 the whole clip with the accurate v6 weights (WER 9.6). A live-words mode is also available:
 it shows streaming 320 ms partials while you speak (WER 13.8, ~425 ms word latency).
 
@@ -48,8 +48,8 @@ scripts/fetch-sherpa-aar.sh
    tap **Download model**
 3. In any text field switch to Scicom Keyboard
 
-Push-to-talk: hold the microphone key, speak, release. Live words: tap the microphone
-key to start, tap again to insert. The mode is a setting; each mode downloads its own
+Push-to-talk: hold the voice bar, speak, release. Live words: tap the voice bar
+to start, tap again to insert. The mode is a setting; each mode downloads its own
 weights and both can stay on the device.
 
 ## Layout
@@ -80,14 +80,14 @@ scripts/
   `tokens.txt` from the matching folder of
   `Scicom-intl/Tiny-Malaysian-STT-Transducer`.
 - Push-to-talk is capped at 30 seconds, the length v6 was trained on.
-- Decoding runs only while the mic is active — no always-on listening, no battery
+- Decoding runs only while the voice bar is held — no always-on listening, no battery
   drain in the background.
 - The IME window is full-screen with a transparent top and the keyboard anchored above
   the navigation bar, matching Gboard; this also keeps OEM Recents cards from floating
   a wrapped keyboard at the top of the app preview.
 - Backspace repeats on hold, keys give a haptic tap and a magnified letter preview, and
   the Enter key shows Search/Send/Go/Next/Done when the field asks for one of them.
-- Every key and the mic are exposed as virtual accessibility nodes, so TalkBack can
+- Every key and the voice bar are exposed as virtual accessibility nodes, so TalkBack can
   operate the keyboard.
 - `TextPolicy` drops the model's punctuation when the setting is off.
 

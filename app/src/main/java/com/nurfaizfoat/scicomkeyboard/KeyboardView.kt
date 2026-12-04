@@ -2,12 +2,9 @@ package com.nurfaizfoat.scicomkeyboard
 
 import android.content.Context
 import android.graphics.Canvas
-import android.graphics.Color
 import android.graphics.Paint
-import android.graphics.RadialGradient
 import android.graphics.Rect
 import android.graphics.RectF
-import android.graphics.Shader
 import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.os.Bundle
@@ -23,6 +20,7 @@ import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
 import androidx.customview.widget.ExploreByTouchHelper
 import org.xmlpull.v1.XmlPullParser
 import kotlin.math.abs
+import kotlin.math.floor
 import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sin
@@ -77,7 +75,6 @@ class KeyboardView @JvmOverloads constructor(
     var recording = false
         set(value) {
             field = value
-            dotLevels.fill(0f)
             if (!value) inputLevel = 0f
             if (::accessibilityHelper.isInitialized) accessibilityHelper.invalidateRoot()
             if (isAttachedToWindow) {
@@ -132,9 +129,6 @@ class KeyboardView @JvmOverloads constructor(
     private val specialBorderColor = context.getColor(R.color.key_special_border)
     private val backgroundColor = context.getColor(R.color.keyboard_bg)
     private val toolbarBg = context.getColor(R.color.toolbar_bg)
-    private val toolbarBorder = context.getColor(R.color.toolbar_border)
-    private val micIdleBg = context.getColor(R.color.mic_idle_bg)
-    private val micPressedBg = context.getColor(R.color.mic_pressed_bg)
 
     private val keyPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -145,14 +139,14 @@ class KeyboardView @JvmOverloads constructor(
     private val toolbarBorderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeWidth = density
-        color = toolbarBorder
+        color = borderColor
     }
-    private val micFillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = recordColor
     }
-    private val dotLevels = FloatArray(DOT_COUNT)
+    private val matrixCapacities = intArrayOf(
+        1, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 6, 6, 6, 5, 5, 4, 4, 3, 3, 2, 2, 1, 1, 1,
+    )
     private val previewPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val previewBorderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
@@ -187,16 +181,13 @@ class KeyboardView @JvmOverloads constructor(
     private var previewKey: Key? = null
     private var previewRect: RectF? = null
 
-    /** The microphone stays held even if the finger slides off the circle. */
+    /** The voice bar stays held even if the finger slides off it. */
     private var holdingMic = false
     private var repeatKey: Key? = null
 
     private var toolbarHeight = 0f
-    private var micCenterX = 0f
-    private var micCenterY = 0f
-    private var micRadius = 0f
-    private val micRect = RectF()
-    private var micGlowShader: RadialGradient? = null
+    private val voiceBarRect = RectF()
+    private val voiceBarHitRect = RectF()
 
     private val deleteRepeat = object : Runnable {
         override fun run() {
@@ -213,7 +204,7 @@ class KeyboardView @JvmOverloads constructor(
         symbolRows = loadLayout(R.xml.keyboard_symbols)
         accessibilityHelper = object : ExploreByTouchHelper(this) {
             override fun getVirtualViewAt(x: Float, y: Float): Int {
-                if (micRect.contains(x, y)) return MIC_ID
+                if (voiceBarHitRect.contains(x, y)) return MIC_ID
                 val index = keyRects.indexOfFirst { (rect, key) ->
                     key.type != KeyType.SPACER && rect.contains(x, y)
                 }
@@ -241,7 +232,7 @@ class KeyboardView @JvmOverloads constructor(
                     node.contentDescription = context.getString(
                         if (recording) R.string.mic_stop else R.string.mic_start,
                     )
-                    node.setBoundsInParent(Rect().also { micRect.round(it) })
+                    node.setBoundsInParent(Rect().also { voiceBarHitRect.round(it) })
                     return
                 }
 
@@ -313,7 +304,6 @@ class KeyboardView @JvmOverloads constructor(
         val iconName = parser.getAttributeValue(null, "icon")
         val weight = parser.getAttributeValue(null, "width")?.toFloatOrNull() ?: 1f
         val icon = when (iconName) {
-            "mic" -> R.drawable.ic_mic
             "shift" -> R.drawable.ic_shift
             "backspace" -> R.drawable.ic_backspace
             "enter" -> R.drawable.ic_enter
@@ -356,18 +346,8 @@ class KeyboardView @JvmOverloads constructor(
         // The bar scales with the keyboard, so the settings preview keeps the
         // same proportions instead of showing a full-size toolbar over toy keys.
         toolbarHeight = height * 0.19f
-        val touch = toolbarHeight
-        micRadius = touch * 0.36f
-        micCenterX = width - padding - touch / 2f
-        micCenterY = toolbarHeight / 2f
-        micRect.set(
-            micCenterX - touch / 2f, micCenterY - touch / 2f,
-            micCenterX + touch / 2f, micCenterY + touch / 2f,
-        )
-        micGlowShader = RadialGradient(
-            micCenterX, micCenterY, micRadius * 3f,
-            recordColor, Color.TRANSPARENT, Shader.TileMode.CLAMP,
-        )
+        voiceBarRect.set(padding, padding, width - padding, toolbarHeight - padding)
+        voiceBarHitRect.set(0f, 0f, width.toFloat(), toolbarHeight)
 
         val contentTop = toolbarHeight + padding
         val contentHeight = height - contentTop - padding
@@ -421,9 +401,10 @@ class KeyboardView @JvmOverloads constructor(
         val barTop = padding
         val barRight = width - padding
         val barBottom = toolbarHeight - padding
-        toolbarPaint.color = toolbarBg
+        val pressed = holdingMic && !recording
+        toolbarPaint.color = if (pressed) activeBg else toolbarBg
         canvas.drawRoundRect(barLeft, barTop, barRight, barBottom, radius, radius, toolbarPaint)
-        toolbarBorderPaint.color = borderColor
+        toolbarBorderPaint.color = if (pressed) pressedBorder else borderColor
         canvas.drawRoundRect(barLeft, barTop, barRight, barBottom, radius, radius, toolbarBorderPaint)
 
         val hint = context.getString(
@@ -441,81 +422,86 @@ class KeyboardView @JvmOverloads constructor(
         canvas.drawText(hint, hintX, baseline, hintPaint)
 
         if (recording) {
-            val base = toolbarHeight * DOT_BASE
-            val stretch = toolbarHeight * DOT_STRETCH
-            val spacing = toolbarHeight * DOT_SPACING
-            val dotsWidth = (DOT_COUNT - 1) * spacing + base + stretch
+            val side = toolbarHeight * MATRIX_DOT_SCALE
+            val dotGap = side * 0.5f
+            val matrixWidth = MATRIX_COLUMNS * side + (MATRIX_COLUMNS - 1) * dotGap
+            val matrixHeight = MATRIX_ROWS * side + (MATRIX_ROWS - 1) * dotGap
             val areaStart = hintX + hintPaint.measureText(hint) + 12f * density
-            val areaEnd = micCenterX - micRadius - 10f * density
-            val dotsLeft = areaStart + ((areaEnd - areaStart - dotsWidth).coerceAtLeast(0f) / 2f)
-            drawDots(canvas, dotsLeft + (base + stretch) / 2f)
+            val areaEnd = barRight - 10f * density
+            val matrixLeft = areaStart +
+                ((areaEnd - areaStart - matrixWidth).coerceAtLeast(0f) / 2f)
+            drawMatrix(canvas, matrixLeft, centerY - matrixHeight / 2f, side, dotGap)
         }
-
-        canvas.save()
-        canvas.clipRect(barLeft, barTop, barRight, barBottom)
-        drawMic(canvas)
-        canvas.restore()
     }
 
     /**
-     * Voxtype's dots layer in miniature: a short row of round dots that stretch
-     * into capsules as the voice rises. The centre dot leads; the outer dots
-     * trail it, so each syllable ripples outward.
+     * Port of voxtype-ui's DotMatrix: a 27×6 square-dot hill. The centre columns
+     * carry the loudest dots, outer shoulders taper away, and inactive dots stay
+     * at 20% so the silhouette is always readable. Counts jitter at 25 Hz with a
+     * monotone climb to the centre, so syllables ripple outward.
      */
-    private fun drawDots(canvas: Canvas, firstCenter: Float) {
-        val base = toolbarHeight * DOT_BASE
-        val stretch = toolbarHeight * DOT_STRETCH
-        val spacing = toolbarHeight * DOT_SPACING
-        val centerY = toolbarHeight / 2f
-        val centerIndex = (DOT_COUNT - 1) / 2f
-        val now = SystemClock.uptimeMillis() / 150f
-
-        for (index in 0 until DOT_COUNT) {
-            val distance = abs(index - centerIndex)
-            val wave = 0.6f + 0.4f * sin(now - distance * 0.8f)
-            val target = (inputLevel * (1f - 0.12f * distance) * wave).coerceIn(0f, 1f)
-            val ease = if (distance == 0f) 0.35f else 0.22f
-            dotLevels[index] += (target - dotLevels[index]) * ease
-
-            val width = base + stretch * dotLevels[index]
-            val centerX = firstCenter + index * spacing
-            dotPaint.color = recordColor
-            canvas.drawRoundRect(
-                centerX - width / 2f, centerY - base / 2f,
-                centerX + width / 2f, centerY + base / 2f,
-                base / 2f, base / 2f, dotPaint,
-            )
+    private fun drawMatrix(canvas: Canvas, left: Float, top: Float, side: Float, gap: Float) {
+        val counts = activeCounts(inputLevel, SystemClock.uptimeMillis() / 1000f)
+        val step = side + gap
+        for (column in 0 until MATRIX_COLUMNS) {
+            val count = counts[column]
+            val start = startRow(count)
+            val horizontal = horizontalOpacity(column)
+            for (row in 0 until MATRIX_ROWS) {
+                val opacity = if (row < start || row >= start + count) {
+                    MATRIX_INACTIVE_OPACITY
+                } else {
+                    val center = start + (count - 1) / 2f
+                    val vertical = when {
+                        abs(row - center) <= 0.5f -> 1f
+                        abs(row - center) <= 1.5f -> 0.8f
+                        abs(row - center) <= 2.5f -> 0.6f
+                        else -> 0.4f
+                    }
+                    min(horizontal, vertical)
+                }
+                dotPaint.alpha = (opacity * 255f).roundToInt().coerceIn(0, 255)
+                val x = left + column * step
+                val y = top + row * step
+                canvas.drawRect(x, y, x + side, y + side, dotPaint)
+            }
         }
     }
 
-    private fun drawMic(canvas: Canvas) {
-        val cx = micCenterX
-        val cy = micCenterY
-        val r = micRadius
-
-        if (recording) {
-            val breath = 0.5f + 0.5f * sin((SystemClock.uptimeMillis() % 1400L) / 1400f * TWO_PI)
-            val scale = 0.94f + 0.12f * inputLevel + 0.05f * breath
-            glowPaint.shader = micGlowShader
-            glowPaint.alpha = (70 + 90 * inputLevel + 25 * breath).toInt().coerceIn(0, 255)
-            canvas.save()
-            canvas.scale(scale, scale, cx, cy)
-            canvas.drawCircle(cx, cy, r * 3f, glowPaint)
-            canvas.restore()
-            micFillPaint.color = recordColor
-            canvas.drawCircle(cx, cy, r, micFillPaint)
-        } else {
-            micFillPaint.color = if (holdingMic) micPressedBg else micIdleBg
-            canvas.drawCircle(cx, cy, r, micFillPaint)
+    private fun activeCounts(amplitude: Float, time: Float): IntArray {
+        val level = amplitude.coerceIn(0f, 1f)
+        if (level >= 0.95f) return matrixCapacities.copyOf()
+        val result = IntArray(MATRIX_COLUMNS)
+        var previous = 1
+        val jitterFrame = floor(time * 25f).toInt()
+        for (column in 0..13) {
+            val weight = 0.85f + 0.15f * (1f - abs(column - 13) / 13f)
+            val jitter = noise(column + jitterFrame * 17) * 0.45f * level
+            val count = (1f + level * (matrixCapacities[column] - 1) * weight + jitter)
+                .roundToInt()
+                .coerceIn(previous, matrixCapacities[column])
+            result[column] = count
+            result[26 - column] = count
+            previous = count
         }
+        return result
+    }
 
-        val drawable = iconFor(R.drawable.ic_mic) ?: return
-        val half = (r * 0.55f).roundToInt()
-        val ix = cx.roundToInt()
-        val iy = cy.roundToInt()
-        drawable.setBounds(ix - half, iy - half, ix + half, iy + half)
-        drawable.setTint(if (recording) onAccentColor else accentColor)
-        drawable.draw(canvas)
+    private fun startRow(count: Int): Int = ((MATRIX_ROWS - count) / 2f).roundToInt()
+
+    private fun horizontalOpacity(column: Int): Float {
+        val distance = abs(column - 13)
+        return when {
+            distance <= 2 -> 1f
+            distance <= 5 -> 0.8f
+            distance <= 8 -> 0.6f
+            else -> 0.4f
+        }
+    }
+
+    private fun noise(seed: Int): Float {
+        val value = sin(seed * 127.1 + 311.7) * 43758.5453
+        return ((value - floor(value)) * 2 - 1).toFloat()
     }
 
     private fun drawKey(canvas: Canvas, rect: RectF, key: Key, isPressed: Boolean, text: (Key) -> String) {
@@ -665,7 +651,7 @@ class KeyboardView @JvmOverloads constructor(
     override fun onTouchEvent(event: MotionEvent): Boolean {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                if (micRect.contains(event.x, event.y)) {
+                if (voiceBarHitRect.contains(event.x, event.y)) {
                     performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                     holdingMic = true
                     invalidate()
@@ -748,14 +734,13 @@ class KeyboardView @JvmOverloads constructor(
         }
 
     private companion object {
-        const val TWO_PI = 6.2831855f
         const val MIC_ID = 10_000
         const val DELETE_INITIAL_MS = 400L
         const val DELETE_REPEAT_MS = 55L
-        const val DOT_COUNT = 5
-        const val DOT_BASE = 0.065f
-        const val DOT_STRETCH = 0.26f
-        const val DOT_SPACING = 0.20f
+        const val MATRIX_COLUMNS = 27
+        const val MATRIX_ROWS = 6
+        const val MATRIX_DOT_SCALE = 0.075f
+        const val MATRIX_INACTIVE_OPACITY = 0.2f
         val MIC_KEY = Key(KeyType.MIC, "", 0, 1f, true)
     }
 }
