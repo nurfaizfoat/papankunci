@@ -5,16 +5,23 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Color
 import android.inputmethodservice.InputMethodService
+import android.inputmethodservice.InputMethodService.Insets
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
 import android.os.Handler
 import android.os.Looper
+import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
+import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
+import android.widget.FrameLayout
 import android.widget.Toast
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import com.k2fsa.sherpa.onnx.OnlineStream
 import kotlin.math.sqrt
 
@@ -30,6 +37,7 @@ import kotlin.math.sqrt
 class ScicomImeService : InputMethodService(), KeyboardView.Listener {
 
     private lateinit var keyboard: KeyboardView
+    private lateinit var inputRoot: FrameLayout
     private val mainHandler = Handler(Looper.getMainLooper())
 
     private var streamingAsr: ScicomAsr? = null
@@ -54,8 +62,62 @@ class ScicomImeService : InputMethodService(), KeyboardView.Listener {
     private var shiftOn = false
 
     override fun onCreateInputView(): View {
+        // Match Gboard's IME window: full-screen with a transparent top and the
+        // keyboard anchored at the bottom. MIUI's Recents composes a wrapped
+        // IME window at the top of the task card; a full-screen one stays put.
+        val root = object : FrameLayout(this) {
+            override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+                val height = MeasureSpec.getSize(heightMeasureSpec)
+                super.onMeasure(
+                    widthMeasureSpec,
+                    MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY),
+                )
+            }
+        }
+        root.isClickable = false
+        root.setBackgroundColor(Color.TRANSPARENT)
+
         keyboard = KeyboardView(this).also { it.listener = this }
-        return keyboard
+        root.addView(
+            keyboard,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                Gravity.BOTTOM,
+            ),
+        )
+        ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
+            val navigation = insets.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom
+            root.setPadding(0, 0, 0, navigation)
+            insets
+        }
+        inputRoot = root
+        setFullscreenWindow()
+        return root
+    }
+
+    private fun setFullscreenWindow() {
+        this.window?.window?.setLayout(
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.MATCH_PARENT,
+        )
+    }
+
+    override fun onComputeInsets(outInsets: Insets) {
+        super.onComputeInsets(outInsets)
+        if (!::keyboard.isInitialized || !::inputRoot.isInitialized) return
+        val keyboardTop = if (keyboard.height > 0) {
+            keyboard.top
+        } else {
+            (inputRoot.height - keyboard.measuredHeight).coerceAtLeast(0)
+        }
+        if (keyboardTop <= 0) return
+        outInsets.contentTopInsets = keyboardTop
+        outInsets.visibleTopInsets = keyboardTop
+        outInsets.touchableInsets = Insets.TOUCHABLE_INSETS_REGION
+        outInsets.touchableRegion.set(
+            keyboard.left, keyboard.top, keyboard.right, keyboard.bottom,
+        )
     }
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
@@ -71,6 +133,16 @@ class ScicomImeService : InputMethodService(), KeyboardView.Listener {
     override fun onFinishInput() {
         cancelDictation()
         super.onFinishInput()
+    }
+
+    override fun onWindowHidden() {
+        super.onWindowHidden()
+        cancelDictation()
+    }
+
+    override fun onWindowShown() {
+        super.onWindowShown()
+        setFullscreenWindow()
     }
 
     override fun onDestroy() {

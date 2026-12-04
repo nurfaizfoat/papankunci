@@ -82,6 +82,9 @@ scripts/
 - Push-to-talk is capped at 30 seconds, the length v6 was trained on.
 - Decoding runs only while the mic is active — no always-on listening, no battery
   drain in the background.
+- The IME window is full-screen with a transparent top and the keyboard anchored above
+  the navigation bar, matching Gboard; this also keeps OEM Recents cards from floating
+  a wrapped keyboard at the top of the app preview.
 - Backspace repeats on hold, keys give a haptic tap and a magnified letter preview, and
   the Enter key shows Search/Send/Go/Next/Done when the field asks for one of them.
 - Every key and the mic are exposed as virtual accessibility nodes, so TalkBack can
