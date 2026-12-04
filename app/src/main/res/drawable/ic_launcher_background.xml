@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Dark teal plate that matches the keycap body, so launcher masks crop the
-     background instead of visibly cutting the keycap's corners. -->
+<!-- White plate behind the Papankunci keycap mark. -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android"
     android:shape="rectangle">
-    <solid android:color="#0B2A2C" />
+    <solid android:color="#FFFFFF" />
 </shape>
