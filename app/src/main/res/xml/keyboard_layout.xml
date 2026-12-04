@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Rows of keys. `type` drives behaviour, `icon` (optional) draws a vector
+     instead of a text label, `width` is a relative weight inside its row. -->
+<keyboard>
+    <row>
+        <key type="letter" label="q" />
+        <key type="letter" label="w" />
+        <key type="letter" label="e" />
+        <key type="letter" label="r" />
+        <key type="letter" label="t" />
+        <key type="letter" label="y" />
+        <key type="letter" label="u" />
+        <key type="letter" label="i" />
+        <key type="letter" label="o" />
+        <key type="letter" label="p" />
+    </row>
+    <row>
+        <key type="letter" label="a" />
+        <key type="letter" label="s" />
+        <key type="letter" label="d" />
+        <key type="letter" label="f" />
+        <key type="letter" label="g" />
+        <key type="letter" label="h" />
+        <key type="letter" label="j" />
+        <key type="letter" label="k" />
+        <key type="letter" label="l" />
+    </row>
+    <row>
+        <key type="shift" icon="shift" width="1.5" />
+        <key type="letter" label="z" />
+        <key type="letter" label="x" />
+        <key type="letter" label="c" />
+        <key type="letter" label="v" />
+        <key type="letter" label="b" />
+        <key type="letter" label="n" />
+        <key type="letter" label="m" />
+        <key type="del" icon="backspace" width="1.5" />
+    </row>
+    <row>
+        <key type="letter" label="," />
+        <key type="space" label="space" width="4.5" />
+        <key type="letter" label="." />
+        <key type="mic" icon="mic" width="1.5" />
+        <key type="enter" icon="enter" width="1.5" />
+    </row>
+</keyboard>

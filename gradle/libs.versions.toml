@@ -1,0 +1,17 @@
+# Versions mirror the verified baseline used by pedal-up on this machine.
+[versions]
+agp = "8.13.2"
+kotlin = "2.2.21"
+core = "1.17.0"
+sherpa = "v1.13.4"
+junit = "4.13.2"
+
+[libraries]
+core-ktx = { module = "androidx.core:core-ktx", version.ref = "core" }
+# Streaming zipformer recognizers for Android; comes from JitPack.
+sherpa-onnx = { module = "com.github.k2-fsa:sherpa-onnx", version.ref = "sherpa" }
+junit = { module = "junit:junit", version.ref = "junit" }
+
+[plugins]
+android-application = { id = "com.android.application", version.ref = "agp" }
+kotlin-android = { id = "org.jetbrains.kotlin.android", version.ref = "kotlin" }
