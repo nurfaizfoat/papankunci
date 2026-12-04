@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Rows of keys. `type` drives behaviour, `icon` (optional) draws a vector
-     instead of a text label, `width` is a relative weight inside its row. -->
+<!-- Gboard-style letter page: four rows, half-key insets on the home row,
+     ?123 on the left of the bottom row, voice lives in the toolbar above. -->
 <keyboard>
     <row>
         <key type="letter" label="q" />
@@ -15,6 +15,7 @@
         <key type="letter" label="p" />
     </row>
     <row>
+        <key type="spacer" width="0.5" />
         <key type="letter" label="a" />
         <key type="letter" label="s" />
         <key type="letter" label="d" />
@@ -24,9 +25,10 @@
         <key type="letter" label="j" />
         <key type="letter" label="k" />
         <key type="letter" label="l" />
+        <key type="spacer" width="0.5" />
     </row>
     <row>
-        <key type="shift" icon="shift" width="1.5" />
+        <key type="shift" icon="shift" width="1.4" />
         <key type="letter" label="z" />
         <key type="letter" label="x" />
         <key type="letter" label="c" />
@@ -34,13 +36,13 @@
         <key type="letter" label="b" />
         <key type="letter" label="n" />
         <key type="letter" label="m" />
-        <key type="del" icon="backspace" width="1.5" />
+        <key type="del" icon="backspace" width="1.4" />
     </row>
     <row>
-        <key type="letter" label="," />
-        <key type="space" label="space" width="4.5" />
-        <key type="letter" label="." />
-        <key type="mic" icon="mic" width="1.5" />
-        <key type="enter" icon="enter" width="1.5" />
+        <key type="page" label="\?123" width="1.4" />
+        <key type="letter" label="," width="0.9" />
+        <key type="space" width="3.6" />
+        <key type="letter" label="." width="0.9" />
+        <key type="enter" icon="enter" width="1.4" />
     </row>
 </keyboard>

@@ -47,6 +47,7 @@ kotlin {
 
 dependencies {
     implementation(libs.core.ktx)
+    implementation(libs.customview)
     if (localSherpaAar.exists()) {
         implementation(files(localSherpaAar))
     } else {

@@ -1,38 +1,58 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Scicom Keyboard</string>
-    <string name="ime_label">Scicom Keyboard (Malay/English)</string>
+    <string name="ime_label">Scicom Keyboard</string>
     <string name="ime_subtype_label">Malay &amp; English voice input</string>
 
-    <string name="settings_title">Scicom Keyboard</string>
-    <string name="settings_intro">On-device Malaysian voice typing. Audio never leaves this phone.</string>
+    <string name="settings_title">Scicom</string>
+    <string name="settings_intro">Malay + English · on device</string>
+
+    <string name="section_mic">MIC</string>
+    <string name="section_voice">VOICE</string>
+    <string name="section_model">MODEL</string>
+    <string name="section_options">OPTIONS</string>
 
     <string name="permission_title">Microphone</string>
-    <string name="permission_status_missing">Microphone access is required for voice typing.</string>
-    <string name="permission_status_granted">Microphone access granted.</string>
+    <string name="permission_status_missing">Needed</string>
+    <string name="permission_status_granted">Allowed</string>
     <string name="permission_grant">Allow microphone</string>
 
-    <string name="mode_title">Dictation</string>
-    <string name="mode_push_to_talk">Push-to-talk</string>
-    <string name="mode_push_to_talk_summary">Hold the microphone key, speak, let go. The whole clip is transcribed with the most accurate model (v6).</string>
+    <string name="mode_push_to_talk">Push to talk</string>
+    <string name="mode_push_to_talk_summary">Hold, speak, release.</string>
     <string name="mode_live">Live words</string>
-    <string name="mode_live_summary">Tap to start and tap again to stop. Words appear as you speak, with slightly lower accuracy.</string>
+    <string name="mode_live_summary">Tap to start and stop.</string>
 
-    <string name="model_title">Scicom model</string>
-    <string name="model_push_to_talk">Push-to-talk model (v6)</string>
-    <string name="model_live">Live model (streaming)</string>
-    <string name="model_status_missing">%1$s not downloaded yet (about 50 MB, one time).</string>
-    <string name="model_status_ready">%1$s ready on this device.</string>
+    <string name="model_title">Voice model</string>
+    <string name="model_status_missing">52 MB</string>
+    <string name="model_status_ready">Ready</string>
     <string name="model_download">Download model</string>
-    <string name="model_failed">Download failed. Check the connection and try again.</string>
+    <string name="model_failed">Download failed</string>
     <string name="model_ready_try_again">Model ready. Press the microphone again.</string>
 
-    <string name="options_title">Options</string>
-    <string name="keep_punctuation">Keep punctuation from the model</string>
-    <string name="keep_punctuation_summary">Off: \"pukul lapan\" instead of \"pukul lapan.\"</string>
+    <string name="keep_punctuation">Punctuation</string>
+    <string name="keep_punctuation_summary">Keep commas and full stops.</string>
 
-    <string name="howto_title">How to use</string>
-    <string name="howto_body">1. Enable Scicom Keyboard in Settings → System → Languages → On-screen keyboard.\n2. Open any text field and pick Scicom Keyboard.\n3. Push-to-talk: hold the microphone key, speak in Malay/English, then release.\n   Live words: tap the microphone key to start, tap again to insert.</string>
+    <string name="keyboard_settings">Open keyboard settings</string>
+
+    <string name="keyboard_hint_hold">Hold to talk</string>
+    <string name="keyboard_hint_tap">Tap to talk</string>
+    <string name="keyboard_hint_listening">Listening</string>
+
+    <string name="action_search">Search</string>
+    <string name="action_send">Send</string>
+    <string name="action_go">Go</string>
+    <string name="action_next">Next</string>
+    <string name="action_done">Done</string>
+
+    <string name="key_space">space</string>
+    <string name="key_backspace">delete</string>
+    <string name="key_shift">shift</string>
+    <string name="key_shift_on">shift on</string>
+    <string name="key_enter">enter</string>
+    <string name="key_symbols">symbols and numbers</string>
+    <string name="key_letters">letters</string>
+    <string name="mic_start">start voice typing</string>
+    <string name="mic_stop">stop voice typing</string>
 
     <string name="mic_permission_needed">Grant microphone access in Settings first.</string>
     <string name="model_downloading">Downloading the Scicom model…</string>

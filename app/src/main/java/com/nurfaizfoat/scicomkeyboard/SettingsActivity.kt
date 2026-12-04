@@ -2,8 +2,11 @@ package com.nurfaizfoat.scicomkeyboard
 
 import android.Manifest
 import android.app.Activity
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.ColorStateList
 import android.os.Bundle
+import android.provider.Settings
 import android.view.View
 import android.widget.Button
 import android.widget.ProgressBar
@@ -21,11 +24,16 @@ class SettingsActivity : Activity() {
 
     private lateinit var permissionStatus: TextView
     private lateinit var permissionButton: Button
+    private lateinit var permissionDot: View
     private lateinit var modeGroup: RadioGroup
+    private lateinit var modeHint: TextView
     private lateinit var modelStatus: TextView
     private lateinit var modelButton: Button
+    private lateinit var modelDot: View
     private lateinit var modelProgress: ProgressBar
     private lateinit var keepPunctuation: Switch
+    private lateinit var keyboardSettings: Button
+    private lateinit var keyboardPreview: KeyboardView
 
     private var mode = DictationMode.PUSH_TO_TALK
     private var downloading = false
@@ -38,16 +46,27 @@ class SettingsActivity : Activity() {
 
         permissionStatus = findViewById(R.id.permission_status)
         permissionButton = findViewById(R.id.permission_button)
+        permissionDot = findViewById(R.id.permission_dot)
         modeGroup = findViewById(R.id.mode_group)
+        modeHint = findViewById(R.id.mode_hint)
         modelStatus = findViewById(R.id.model_status)
         modelButton = findViewById(R.id.model_button)
+        modelDot = findViewById(R.id.model_dot)
         modelProgress = findViewById(R.id.model_progress)
         keepPunctuation = findViewById(R.id.keep_punctuation)
+        keyboardSettings = findViewById(R.id.keyboard_settings)
+        keyboardPreview = findViewById(R.id.keyboard_preview)
+
+        // A non-interactive miniature of the real keyboard, so the theme is visible here.
+        keyboardPreview.isEnabled = false
 
         permissionButton.setOnClickListener {
             requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQUEST_MIC)
         }
         modelButton.setOnClickListener { downloadModel() }
+        keyboardSettings.setOnClickListener {
+            startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
+        }
         modeGroup.setOnCheckedChangeListener { _, checkedId ->
             mode = if (checkedId == R.id.mode_push_to_talk) {
                 DictationMode.PUSH_TO_TALK
@@ -88,16 +107,29 @@ class SettingsActivity : Activity() {
         permissionStatus.text = getString(
             if (granted) R.string.permission_status_granted else R.string.permission_status_missing,
         )
+        permissionStatus.setTextColor(getColor(if (granted) R.color.brand else R.color.attention))
+        permissionDot.backgroundTintList = ColorStateList.valueOf(
+            getColor(if (granted) R.color.brand else R.color.attention),
+        )
         permissionButton.visibility = if (granted) View.GONE else View.VISIBLE
 
+        modeHint.text = getString(
+            if (mode == DictationMode.PUSH_TO_TALK) {
+                R.string.mode_push_to_talk_summary
+            } else {
+                R.string.mode_live_summary
+            },
+        )
+        keyboardPreview.holdToTalk = mode == DictationMode.PUSH_TO_TALK
+
         if (!downloading) {
-            val modelName = getString(
-                if (mode == DictationMode.PUSH_TO_TALK) R.string.model_push_to_talk else R.string.model_live,
-            )
             val ready = store().isReady()
             modelStatus.text = getString(
                 if (ready) R.string.model_status_ready else R.string.model_status_missing,
-                modelName,
+            )
+            modelStatus.setTextColor(getColor(if (ready) R.color.brand else R.color.text_muted))
+            modelDot.backgroundTintList = ColorStateList.valueOf(
+                getColor(if (ready) R.color.brand else R.color.text_muted),
             )
             modelButton.visibility = if (ready) View.GONE else View.VISIBLE
         }
@@ -132,6 +164,8 @@ class SettingsActivity : Activity() {
                     modelButton.isEnabled = true
                     modelProgress.visibility = View.GONE
                     modelStatus.text = getString(R.string.model_failed)
+                    modelStatus.setTextColor(getColor(R.color.record))
+                    modelDot.backgroundTintList = ColorStateList.valueOf(getColor(R.color.record))
                     toast(getString(R.string.model_download_failed))
                 }
             }

@@ -5,9 +5,12 @@ entirely on the device. Speech goes through **Scicom Tiny Malaysian STT**
 (Zipformer transducer, Apache-2.0) via `sherpa-onnx` — no cloud, no API key, no audio
 leaving the phone.
 
-Push-to-talk (the default) records while the microphone key is held and transcribes the
-whole clip with the accurate v6 weights (WER 9.6). A live-words mode is also available:
+Push-to-talk (the default) records while the voice-bar microphone is held and transcribes
+the whole clip with the accurate v6 weights (WER 9.6). A live-words mode is also available:
 it shows streaming 320 ms partials while you speak (WER 13.8, ~425 ms word latency).
+
+The typing surface follows Gboard's four-row layout with a `?123` symbols page, in a light
+Gboard-style theme. Voice lives in the top bar, so the keyboard stays a familiar keyboard.
 
 | | |
 |---|---|
@@ -54,7 +57,8 @@ weights and both can stay on the device.
 ```
 app/src/main/java/com/nurfaizfoat/scicomkeyboard/
   ScicomImeService.kt   InputMethodService: keys, mic hold/tap, partial/final text
-  KeyboardView.kt       hand-drawn keyboard, rows read from res/xml/keyboard_layout.xml
+  KeyboardView.kt       hand-drawn Gboard-style keyboard + voice bar + virtual a11y keys
+  EditorAction.kt       maps the editor's IME action to the Enter key label
   ScicomAsr.kt          sherpa-onnx streaming transducer wrapper
   OfflineAsr.kt         sherpa-onnx whole-clip (v6) transducer wrapper
   Models.kt             model variants and the push-to-talk/live setting
@@ -76,14 +80,19 @@ scripts/
   `tokens.txt` from the matching folder of
   `Scicom-intl/Tiny-Malaysian-STT-Transducer`.
 - Push-to-talk is capped at 30 seconds, the length v6 was trained on.
-- Decoding runs only while the mic key is active — no always-on listening, no battery
+- Decoding runs only while the mic is active — no always-on listening, no battery
   drain in the background.
+- Backspace repeats on hold, keys give a haptic tap and a magnified letter preview, and
+  the Enter key shows Search/Send/Go/Next/Done when the field asks for one of them.
+- Every key and the mic are exposed as virtual accessibility nodes, so TalkBack can
+  operate the keyboard.
 - `TextPolicy` drops the model's punctuation when the setting is off.
 
 ## Next steps
 
 - [x] Push-to-talk mode using the non-streaming v6 weights (WER 9.6)
 - [ ] Endpoint detection so long live dictation commits sentence by sentence
-- [ ] Haptic feedback and key-repeat on backspace
-- [ ] Gesture/symbols page, key height setting, theme following the system keyboard
+- [x] Haptic feedback, key preview and key-repeat on backspace
+- [x] Symbols page
+- [ ] Key height setting and theme following the system keyboard
 - [ ] Model download with resume and a checksum check

@@ -16,6 +16,7 @@ import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.widget.Toast
 import com.k2fsa.sherpa.onnx.OnlineStream
+import kotlin.math.sqrt
 
 /**
  * The input method: a hand-drawn keyboard plus a microphone key that turns
@@ -59,7 +60,12 @@ class ScicomImeService : InputMethodService(), KeyboardView.Listener {
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
-        warmUp(DictationMode.read(this))
+        val mode = DictationMode.read(this)
+        if (::keyboard.isInitialized) {
+            keyboard.holdToTalk = mode == DictationMode.PUSH_TO_TALK
+            keyboard.editorAction = EditorAction.from(info?.imeOptions ?: 0)
+        }
+        warmUp(mode)
     }
 
     override fun onFinishInput() {
@@ -98,13 +104,17 @@ class ScicomImeService : InputMethodService(), KeyboardView.Listener {
             KeyboardView.KeyType.ENTER -> sendEnter()
             // The microphone is driven by onKeyDown/onKeyUp so a hold can be detected.
             KeyboardView.KeyType.MIC -> Unit
+            // Page switches are handled inside KeyboardView; spacers never fire.
+            KeyboardView.KeyType.PAGE, KeyboardView.KeyType.SPACER -> Unit
         }
     }
 
     override fun onKeyDown(key: KeyboardView.Key) {
         if (key.type != KeyboardView.KeyType.MIC) return
         micHeld = true
-        if (DictationMode.read(this) == DictationMode.PUSH_TO_TALK) startPushToTalk()
+        val mode = DictationMode.read(this)
+        if (::keyboard.isInitialized) keyboard.holdToTalk = mode == DictationMode.PUSH_TO_TALK
+        if (mode == DictationMode.PUSH_TO_TALK) startPushToTalk()
     }
 
     override fun onKeyUp(key: KeyboardView.Key) {
@@ -113,6 +123,34 @@ class ScicomImeService : InputMethodService(), KeyboardView.Listener {
         micHeld = false
         when (DictationMode.read(this)) {
             DictationMode.PUSH_TO_TALK -> stopPushToTalk()
+            DictationMode.LIVE -> toggleLive()
+        }
+    }
+
+    /**
+     * TalkBack cannot hold a key, so an accessibility click starts and stops
+     * push-to-talk instead of requiring the finger-down/finger-up pair.
+     */
+    override fun onMicClick() {
+        val mode = DictationMode.read(this)
+        if (::keyboard.isInitialized) keyboard.holdToTalk = mode == DictationMode.PUSH_TO_TALK
+        when (mode) {
+            DictationMode.PUSH_TO_TALK -> when {
+                recording -> {
+                    stopPushToTalk()
+                    micHeld = false
+                }
+                starting -> {
+                    // Clicked again while the model was loading: abandon the press.
+                    starting = false
+                    micHeld = false
+                    session++
+                }
+                else -> {
+                    micHeld = true
+                    startPushToTalk()
+                }
+            }
             DictationMode.LIVE -> toggleLive()
         }
     }
@@ -208,6 +246,7 @@ class ScicomImeService : InputMethodService(), KeyboardView.Listener {
                 if (read <= 0) continue
                 chunks += buffer.copyOf(read)
                 total += read
+                postLevel(buffer, read, mySession)
             }
         } catch (error: Throwable) {
             mainHandler.post {
@@ -321,6 +360,7 @@ class ScicomImeService : InputMethodService(), KeyboardView.Listener {
             while (recording && mySession == session) {
                 val read = record.read(buffer, 0, buffer.size)
                 if (read <= 0) continue
+                postLevel(buffer, read, mySession)
                 val samples = FloatArray(read) { buffer[it] / 32768f }
                 recognizer.accept(stream, samples)
                 recognizer.decodeReady(stream)
@@ -407,6 +447,22 @@ class ScicomImeService : InputMethodService(), KeyboardView.Listener {
         currentInputConnection?.setComposingText(text, 1)
     }
 
+    /** Sends a smoothed loudness value to the mic key so it can breathe. */
+    private fun postLevel(buffer: ShortArray, read: Int, mySession: Int) {
+        var sum = 0.0
+        for (index in 0 until read) {
+            val sample = buffer[index] / 32768.0
+            sum += sample * sample
+        }
+        val rms = sqrt(sum / read).toFloat()
+        val level = (rms * 6f).coerceIn(0f, 1f)
+        mainHandler.post {
+            if (mySession == session && ::keyboard.isInitialized) {
+                keyboard.inputLevel = level
+            }
+        }
+    }
+
     private fun commitFinal(text: String) {
         val connection = currentInputConnection ?: return
         connection.setComposingText("", 0)
@@ -418,6 +474,7 @@ class ScicomImeService : InputMethodService(), KeyboardView.Listener {
         session++
         recording = false
         starting = false
+        micHeld = false
         if (::keyboard.isInitialized) keyboard.recording = false
     }
 
