@@ -1,5 +1,6 @@
 package com.nurfaizfoat.scicomkeyboard
 
+import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
@@ -124,6 +125,8 @@ class KeyboardView @JvmOverloads constructor(
     private val accentColor = context.getColor(R.color.accent)
     private val accentPressed = context.getColor(R.color.brand_pressed)
     private val recordingColor = context.getColor(R.color.recording)
+    private val matrixBg = context.getColor(R.color.matrix_bg)
+    private val matrixBorder = context.getColor(R.color.matrix_border)
     private val onAccentColor = context.getColor(R.color.on_brand)
     private val borderColor = context.getColor(R.color.key_border)
     private val specialBorderColor = context.getColor(R.color.key_special_border)
@@ -350,10 +353,16 @@ class KeyboardView @JvmOverloads constructor(
         val buttonWidth = hintPaint.measureText(
             context.getString(R.string.keyboard_hint_hold),
         ) + 32f * density
+        val voiceGap = 8f * density
         val buttonLeft = (barRight - buttonWidth).coerceAtLeast(barLeft + 1f)
         talkButtonRect.set(buttonLeft, barTop, barRight, barBottom)
-        talkButtonHitRect.set(buttonLeft, 0f, barRight, toolbarHeight)
-        matrixKeyRect.set(barLeft, barTop, (buttonLeft - gap).coerceAtLeast(barLeft + 1f), barBottom)
+        talkButtonHitRect.set(
+            buttonLeft,
+            0f,
+            barRight,
+            maxOf(toolbarHeight, 48f * density),
+        )
+        matrixKeyRect.set(barLeft, barTop, (buttonLeft - voiceGap).coerceAtLeast(barLeft + 1f), barBottom)
 
         val contentTop = toolbarHeight + padding
         val contentHeight = height - contentTop - padding
@@ -389,7 +398,7 @@ class KeyboardView @JvmOverloads constructor(
         }
         previewKey?.let { key -> previewRect?.let { rect -> drawPreview(canvas, rect, key) } }
 
-        if (recording) postInvalidateOnAnimation()
+        if (recording && ValueAnimator.areAnimatorsEnabled()) postInvalidateOnAnimation()
     }
 
     /** Letter labels depend on the shift state, so they are computed once. */
@@ -405,9 +414,9 @@ class KeyboardView @JvmOverloads constructor(
         // and a hug-content talk button on the right.
         val active = holdingMic || recording
 
-        toolbarPaint.color = toolbarBg
+        toolbarPaint.color = matrixBg
         canvas.drawRoundRect(matrixKeyRect, radius, radius, toolbarPaint)
-        borderPaint.color = borderColor
+        borderPaint.color = if (recording) recordingColor else matrixBorder
         canvas.drawRoundRect(matrixKeyRect, radius, radius, borderPaint)
 
         toolbarPaint.color = if (active) activeBg else toolbarBg
@@ -460,7 +469,11 @@ class KeyboardView @JvmOverloads constructor(
         columns: Int,
     ) {
         val capacities = capacitiesFor(columns)
-        val counts = activeCounts(inputLevel, SystemClock.uptimeMillis() / 1000f, capacities)
+        val counts = if (!ValueAnimator.areAnimatorsEnabled()) {
+            if (recording) capacities else IntArray(columns) { 1 }
+        } else {
+            activeCounts(inputLevel, SystemClock.uptimeMillis() / 1000f, capacities)
+        }
         val step = side + gap
         for (column in 0 until columns) {
             val count = counts[column]

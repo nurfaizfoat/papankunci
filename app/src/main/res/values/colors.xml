@@ -15,6 +15,8 @@
     <color name="attention">#E8710A</color>
     <color name="record">#D93025</color>
     <color name="recording">#34B7F1</color>
+    <color name="matrix_bg">#16181D</color>
+    <color name="matrix_border">#2F334D</color>
     <color name="on_brand">#FFFFFF</color>
 
     <!-- Keyboard aliases, kept so the drawing code names what it uses. -->
