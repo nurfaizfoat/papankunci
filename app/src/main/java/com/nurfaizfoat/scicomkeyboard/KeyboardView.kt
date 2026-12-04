@@ -438,17 +438,19 @@ class KeyboardView @JvmOverloads constructor(
     }
 
     private fun drawMatrixKey(canvas: Canvas) {
-        val insetX = 8f * density
+        val insetX = 1f * density
         val insetY = 2f * density
         val keyWidth = (matrixKeyRect.width() - 2 * insetX).coerceAtLeast(1f)
         val keyHeight = (matrixKeyRect.height() - 2 * insetY).coerceAtLeast(1f)
         val dotSize = keyHeight / (MATRIX_ROWS + (MATRIX_ROWS - 1) * 0.5f)
-        val dotGap = dotSize * 0.5f
-        var columns = floor((keyWidth + dotGap) / (dotSize + dotGap)).toInt()
+        val preferredGap = dotSize * 0.5f
+        var columns = floor((keyWidth + preferredGap) / (dotSize + preferredGap)).toInt()
         if (columns % 2 == 0) columns--
         columns = columns.coerceAtLeast(3)
-        val matrixWidth = columns * dotSize + (columns - 1) * dotGap
-        val left = matrixKeyRect.left + (matrixKeyRect.width() - matrixWidth) / 2f
+        // Fill the exact width by widening the gaps, never the square dots.
+        val dotGap = ((keyWidth - columns * dotSize) / (columns - 1))
+            .coerceAtLeast(0.5f * density)
+        val left = matrixKeyRect.left + insetX
         val top = matrixKeyRect.top + insetY
         drawMatrixCells(canvas, left, top, dotSize, dotGap, columns)
     }
