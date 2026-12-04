@@ -1,17 +1,21 @@
 # Scicom Keyboard
 
 An Android keyboard that types what you say, in Malaysian Malay/English code-switching,
-entirely on the device. Speech goes through **Scicom Tiny Malaysian STT** (streaming
-Zipformer transducer, Apache-2.0) via `sherpa-onnx` — no cloud, no API key, no audio
+entirely on the device. Speech goes through **Scicom Tiny Malaysian STT**
+(Zipformer transducer, Apache-2.0) via `sherpa-onnx` — no cloud, no API key, no audio
 leaving the phone.
+
+Push-to-talk (the default) records while the microphone key is held and transcribes the
+whole clip with the accurate v6 weights (WER 9.6). A live-words mode is also available:
+it shows streaming 320 ms partials while you speak (WER 13.8, ~425 ms word latency).
 
 | | |
 |---|---|
 | Min Android | **11 (API 30)** |
 | Target | **13 (API 33)** — behaves correctly on Android 11, 12 and 13 |
 | Compile SDK | 36, Build Tools 35.0.0 |
-| Model | `Scicom-intl/Tiny-Malaysian-STT-Transducer`, `streaming/320ms`, ~49 MB int8 |
-| Runtime | `sherpa-onnx` Android AAR (JitPack), streaming recognizer, 1 thread |
+| Model | `Scicom-intl/Tiny-Malaysian-STT-Transducer`, v6 root or `streaming/320ms`, ~51 MB int8 |
+| Runtime | `sherpa-onnx` Android AAR (JitPack), offline or streaming recognizer, 1 thread |
 
 ## Build
 
@@ -37,21 +41,25 @@ scripts/fetch-sherpa-aar.sh
 ## Enable it
 
 1. Settings → System → Languages → On-screen keyboard → Manage keyboards → **Scicom Keyboard**
-2. Open the Scicom Keyboard app once: allow the microphone, tap **Download model**
-3. In any text field switch to Scicom Keyboard, tap the microphone key, speak, tap again
+2. Open the Scicom Keyboard app once: allow the microphone, choose a dictation mode,
+   tap **Download model**
+3. In any text field switch to Scicom Keyboard
 
-Partial results appear as composing text while you speak; the final text is committed
-when you tap the mic a second time.
+Push-to-talk: hold the microphone key, speak, release. Live words: tap the microphone
+key to start, tap again to insert. The mode is a setting; each mode downloads its own
+weights and both can stay on the device.
 
 ## Layout
 
 ```
 app/src/main/java/com/nurfaizfoat/scicomkeyboard/
-  ScicomImeService.kt   InputMethodService: keys, mic toggle, partial/final text
+  ScicomImeService.kt   InputMethodService: keys, mic hold/tap, partial/final text
   KeyboardView.kt       hand-drawn keyboard, rows read from res/xml/keyboard_layout.xml
   ScicomAsr.kt          sherpa-onnx streaming transducer wrapper
+  OfflineAsr.kt         sherpa-onnx whole-clip (v6) transducer wrapper
+  Models.kt             model variants and the push-to-talk/live setting
   ModelStore.kt         finds or downloads the ONNX files into filesDir
-  SettingsActivity.kt   microphone permission, model download, punctuation option
+  SettingsActivity.kt   microphone permission, mode, model download, punctuation option
   TextPolicy.kt         punctuation handling for recognizer output
 scripts/
   android-env.sh        JDK 21 + Android SDK environment
@@ -61,21 +69,21 @@ scripts/
 
 ## Notes
 
-- The model is downloaded once at runtime into `filesDir/models/tiny-ms-streaming-320ms/`,
-  so the APK stays small. Files: `encoder.int8.onnx`, `decoder.int8.onnx`,
-  `joiner.int8.onnx`, `tokens.txt` from
-  `Scicom-intl/Tiny-Malaysian-STT-Transducer/resolve/main/streaming/320ms/`.
+- Weights are downloaded once at runtime into
+  `filesDir/models/tiny-ms-v6/` (push-to-talk) or
+  `filesDir/models/tiny-ms-streaming-320ms/` (live), so the APK stays small.
+  Each set is `encoder.int8.onnx`, `decoder.int8.onnx`, `joiner.int8.onnx`,
+  `tokens.txt` from the matching folder of
+  `Scicom-intl/Tiny-Malaysian-STT-Transducer`.
+- Push-to-talk is capped at 30 seconds, the length v6 was trained on.
 - Decoding runs only while the mic key is active — no always-on listening, no battery
   drain in the background.
 - `TextPolicy` drops the model's punctuation when the setting is off.
-- Streaming 320 ms chunks trade a little accuracy (WER 13.8 vs 9.6 whole-clip) for
-  ~425 ms median word latency. Push-to-talk over the whole utterance with the
-  non-streaming v6 weights is the obvious quality upgrade.
 
 ## Next steps
 
-- [ ] Push-to-talk mode using the non-streaming v6 weights (WER 9.6)
-- [ ] Endpoint detection so long dictation commits sentence by sentence
+- [x] Push-to-talk mode using the non-streaming v6 weights (WER 9.6)
+- [ ] Endpoint detection so long live dictation commits sentence by sentence
 - [ ] Haptic feedback and key-repeat on backspace
 - [ ] Gesture/symbols page, key height setting, theme following the system keyboard
 - [ ] Model download with resume and a checksum check

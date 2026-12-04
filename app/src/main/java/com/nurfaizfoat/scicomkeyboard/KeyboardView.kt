@@ -31,8 +31,15 @@ class KeyboardView @JvmOverloads constructor(
         val isSpecial: Boolean,
     )
 
-    fun interface Listener {
+    interface Listener {
+        /** Fired on release for every key that is not held for a gesture. */
         fun onKey(key: Key)
+
+        /** Fired when a key goes down; the microphone uses it to start capture. */
+        fun onKeyDown(key: Key) {}
+
+        /** Fired when a held key is released or the gesture is cancelled. */
+        fun onKeyUp(key: Key) {}
     }
 
     var listener: Listener? = null
@@ -74,6 +81,9 @@ class KeyboardView @JvmOverloads constructor(
     private var rows: List<List<Key>> = emptyList()
     private var keyRects: List<Pair<RectF, Key>> = emptyList()
     private var pressedKey: Key? = null
+
+    /** The microphone stays held even if the finger slides off the key. */
+    private var holdingMic = false
 
     init {
         loadLayout()
@@ -219,11 +229,15 @@ class KeyboardView @JvmOverloads constructor(
     override fun onTouchEvent(event: MotionEvent): Boolean {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                pressedKey = hit(event.x, event.y)
+                val key = hit(event.x, event.y)
+                pressedKey = key
+                holdingMic = key?.type == KeyType.MIC
                 invalidate()
-                return pressedKey != null
+                if (key != null) listener?.onKeyDown(key)
+                return key != null
             }
             MotionEvent.ACTION_MOVE -> {
+                if (holdingMic) return true
                 val key = hit(event.x, event.y)
                 if (key != pressedKey) {
                     pressedKey = key
@@ -232,19 +246,32 @@ class KeyboardView @JvmOverloads constructor(
                 return true
             }
             MotionEvent.ACTION_UP -> {
+                val held = pressedKey
+                if (holdingMic) {
+                    holdingMic = false
+                    pressedKey = null
+                    invalidate()
+                    if (held != null) listener?.onKeyUp(held)
+                    return true
+                }
                 val key = hit(event.x, event.y)
                 val fired = key != null && key == pressedKey
                 pressedKey = null
                 invalidate()
                 if (fired) {
                     performClick()
-                    key?.let { listener?.onKey(it) }
+                    listener?.onKeyUp(key!!)
+                    listener?.onKey(key)
                 }
                 return true
             }
             MotionEvent.ACTION_CANCEL -> {
+                val held = pressedKey
+                val wasHoldingMic = holdingMic
+                holdingMic = false
                 pressedKey = null
                 invalidate()
+                if (wasHoldingMic && held != null) listener?.onKeyUp(held)
                 return true
             }
         }

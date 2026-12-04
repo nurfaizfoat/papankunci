@@ -12,18 +12,27 @@
     <string name="permission_status_granted">Microphone access granted.</string>
     <string name="permission_grant">Allow microphone</string>
 
+    <string name="mode_title">Dictation</string>
+    <string name="mode_push_to_talk">Push-to-talk</string>
+    <string name="mode_push_to_talk_summary">Hold the microphone key, speak, let go. The whole clip is transcribed with the most accurate model (v6).</string>
+    <string name="mode_live">Live words</string>
+    <string name="mode_live_summary">Tap to start and tap again to stop. Words appear as you speak, with slightly lower accuracy.</string>
+
     <string name="model_title">Scicom model</string>
-    <string name="model_status_missing">Model not downloaded yet (about 50 MB, one time).</string>
-    <string name="model_status_ready">Model ready on this device.</string>
+    <string name="model_push_to_talk">Push-to-talk model (v6)</string>
+    <string name="model_live">Live model (streaming)</string>
+    <string name="model_status_missing">%1$s not downloaded yet (about 50 MB, one time).</string>
+    <string name="model_status_ready">%1$s ready on this device.</string>
     <string name="model_download">Download model</string>
     <string name="model_failed">Download failed. Check the connection and try again.</string>
+    <string name="model_ready_try_again">Model ready. Press the microphone again.</string>
 
     <string name="options_title">Options</string>
     <string name="keep_punctuation">Keep punctuation from the model</string>
     <string name="keep_punctuation_summary">Off: \"pukul lapan\" instead of \"pukul lapan.\"</string>
 
     <string name="howto_title">How to use</string>
-    <string name="howto_body">1. Enable Scicom Keyboard in Settings → System → Languages → On-screen keyboard.\n2. Open any text field and pick Scicom Keyboard.\n3. Tap the microphone key, speak in Malay/English, tap again to insert.</string>
+    <string name="howto_body">1. Enable Scicom Keyboard in Settings → System → Languages → On-screen keyboard.\n2. Open any text field and pick Scicom Keyboard.\n3. Push-to-talk: hold the microphone key, speak in Malay/English, then release.\n   Live words: tap the microphone key to start, tap again to insert.</string>
 
     <string name="mic_permission_needed">Grant microphone access in Settings first.</string>
     <string name="model_downloading">Downloading the Scicom model…</string>
@@ -31,4 +40,7 @@
     <string name="model_download_failed">Model download failed.</string>
     <string name="listening">Listening…</string>
     <string name="stopped">Stopped.</string>
+    <string name="transcribing">Transcribing…</string>
+    <string name="transcribing_limit">30-second limit reached, transcribing…</string>
+    <string name="nothing_recorded">Nothing recorded. Hold the microphone and speak.</string>
 </resources>

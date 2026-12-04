@@ -7,18 +7,19 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 /**
- * Finds (or downloads on first use) the Scicom streaming transducer files.
+ * Finds (or downloads on first use) one set of Scicom transducer files.
  *
  * The ~50 MB of ONNX weights live in the app's files directory instead of the
  * APK, so the install stays small and the model can be refreshed independently.
+ * Each [ModelVariant] gets its own directory, so switching dictation modes does
+ * not throw away weights that were already downloaded.
  */
-class ModelStore(private val context: Context) {
+class ModelStore(
+    private val context: Context,
+    val variant: ModelVariant = ModelVariant.OFFLINE_V6,
+) {
 
     companion object {
-        const val DIRECTORY = "models/tiny-ms-streaming-320ms"
-        const val BASE_URL =
-            "https://huggingface.co/Scicom-intl/Tiny-Malaysian-STT-Transducer/resolve/main/streaming/320ms/"
-        val FILES = arrayOf("encoder.int8.onnx", "decoder.int8.onnx", "joiner.int8.onnx", "tokens.txt")
         private const val MIN_ONNX_BYTES = 1024L
         private const val MIN_TOKENS_BYTES = 100L
         private const val CONNECT_TIMEOUT_MS = 15_000
@@ -26,9 +27,9 @@ class ModelStore(private val context: Context) {
     }
 
     val dir: File
-        get() = File(context.filesDir, DIRECTORY)
+        get() = variant.dir(context)
 
-    fun isReady(): Boolean = FILES.all { name ->
+    fun isReady(): Boolean = variant.files.all { name ->
         val file = File(dir, name)
         val minimum = if (name == "tokens.txt") MIN_TOKENS_BYTES else MIN_ONNX_BYTES
         file.isFile && file.length() >= minimum
@@ -40,12 +41,13 @@ class ModelStore(private val context: Context) {
      */
     fun download(onProgress: (Int) -> Unit) {
         dir.mkdirs()
+        val files = variant.files
         var completed = 0
-        for (name in FILES) {
+        for (name in files) {
             val target = File(dir, name)
             if (target.isFile && target.length() > 0) {
                 completed++
-                onProgress(completed * 100 / FILES.size)
+                onProgress(completed * 100 / files.size)
                 continue
             }
             fetch(name, target, completed, onProgress)
@@ -58,7 +60,7 @@ class ModelStore(private val context: Context) {
         val part = File(dir, "$name.part")
         if (part.exists()) part.delete()
 
-        val connection = (URL(BASE_URL + name).openConnection() as HttpURLConnection).apply {
+        val connection = (URL(variant.baseUrl + name).openConnection() as HttpURLConnection).apply {
             connectTimeout = CONNECT_TIMEOUT_MS
             readTimeout = READ_TIMEOUT_MS
             instanceFollowRedirects = true
@@ -80,7 +82,7 @@ class ModelStore(private val context: Context) {
                         written += read
                         if (expected > 0) {
                             val filePercent = (written * 100 / expected).toInt().coerceAtMost(100)
-                            val overall = (completed * 100 + filePercent) / FILES.size
+                            val overall = (completed * 100 + filePercent) / variant.files.size
                             if (overall != lastPercent) {
                                 lastPercent = overall
                                 onProgress(overall)

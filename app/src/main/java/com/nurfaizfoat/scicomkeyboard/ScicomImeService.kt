@@ -1,6 +1,7 @@
 package com.nurfaizfoat.scicomkeyboard
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -17,22 +18,38 @@ import android.widget.Toast
 import com.k2fsa.sherpa.onnx.OnlineStream
 
 /**
- * The input method: a hand-drawn keyboard plus a microphone key that streams
- * Malay/English speech straight into the composing text of the focused field.
+ * The input method: a hand-drawn keyboard plus a microphone key that turns
+ * Malay/English speech into text in the focused field.
+ *
+ * Two dictation modes share the microphone key:
+ *  - push-to-talk (default) records while the key is held and decodes the
+ *    whole clip with the more accurate v6 weights;
+ *  - live keeps the old tap-to-start/tap-to-stop streaming behaviour.
  */
 class ScicomImeService : InputMethodService(), KeyboardView.Listener {
 
     private lateinit var keyboard: KeyboardView
     private val mainHandler = Handler(Looper.getMainLooper())
 
-    private var asr: ScicomAsr? = null
+    private var streamingAsr: ScicomAsr? = null
+    private var offlineAsr: OfflineAsr? = null
 
-    /** Bumped on every start/stop so stale background posts are dropped. */
+    /** Bumped when a capture starts and when it is cancelled; stale posts are dropped. */
     @Volatile
     private var session = 0
 
+    /** True while an AudioRecord is actually capturing. */
     @Volatile
     private var recording = false
+
+    /** True while a recogniser is loading for a press that has not started yet. */
+    @Volatile
+    private var starting = false
+
+    /** True between ACTION_DOWN and ACTION_UP on the microphone key. */
+    @Volatile
+    private var micHeld = false
+
     private var shiftOn = false
 
     override fun onCreateInputView(): View {
@@ -42,18 +59,20 @@ class ScicomImeService : InputMethodService(), KeyboardView.Listener {
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
-        warmUp()
+        warmUp(DictationMode.read(this))
     }
 
     override fun onFinishInput() {
-        stopDictation()
+        cancelDictation()
         super.onFinishInput()
     }
 
     override fun onDestroy() {
-        stopDictation()
-        asr?.close()
-        asr = null
+        cancelDictation()
+        streamingAsr?.close()
+        streamingAsr = null
+        offlineAsr?.close()
+        offlineAsr = null
         super.onDestroy()
     }
 
@@ -77,7 +96,24 @@ class ScicomImeService : InputMethodService(), KeyboardView.Listener {
                 keyboard.shift = shiftOn
             }
             KeyboardView.KeyType.ENTER -> sendEnter()
-            KeyboardView.KeyType.MIC -> toggleDictation()
+            // The microphone is driven by onKeyDown/onKeyUp so a hold can be detected.
+            KeyboardView.KeyType.MIC -> Unit
+        }
+    }
+
+    override fun onKeyDown(key: KeyboardView.Key) {
+        if (key.type != KeyboardView.KeyType.MIC) return
+        micHeld = true
+        if (DictationMode.read(this) == DictationMode.PUSH_TO_TALK) startPushToTalk()
+    }
+
+    override fun onKeyUp(key: KeyboardView.Key) {
+        if (key.type != KeyboardView.KeyType.MIC) return
+        if (!micHeld) return
+        micHeld = false
+        when (DictationMode.read(this)) {
+            DictationMode.PUSH_TO_TALK -> stopPushToTalk()
+            DictationMode.LIVE -> toggleLive()
         }
     }
 
@@ -93,114 +129,193 @@ class ScicomImeService : InputMethodService(), KeyboardView.Listener {
         }
     }
 
-    // --- dictation --------------------------------------------------------
+    // --- push-to-talk -----------------------------------------------------
 
-    private fun toggleDictation() {
-        if (recording) {
-            stopDictation()
+    private fun startPushToTalk() {
+        if (recording || starting) return
+        if (!hasMicPermission()) {
+            promptForMic()
             return
         }
-        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            toast(getString(R.string.mic_permission_needed))
-            startActivity(Intent(this, SettingsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            return
-        }
-
-        val store = ModelStore(this)
-        if (store.isReady()) {
-            prepareAndRecord(store)
+        val mode = DictationMode.PUSH_TO_TALK
+        val store = ModelStore(this, mode.model)
+        if (!store.isReady()) {
+            downloadModel(store)
             return
         }
 
-        toast(getString(R.string.model_downloading))
-        val mySession = session
+        starting = true
+        val mySession = ++session
         Thread {
             try {
-                store.download { }
+                val recognizer = ensureOffline(store)
                 mainHandler.post {
-                    if (mySession == session) {
-                        toast(getString(R.string.model_ready))
-                        prepareAndRecord(store)
+                    if (mySession != session || !micHeld) return@post
+                    starting = false
+                    val record = openRecorder() ?: run {
+                        starting = false
+                        return@post
                     }
-                }
-            } catch (error: Exception) {
-                mainHandler.post {
-                    if (mySession == session) toast(getString(R.string.model_download_failed))
-                }
-            }
-        }.start()
-    }
-
-    /** Model loading blocks, so it always happens off the main thread. */
-    private fun prepareAndRecord(store: ModelStore) {
-        val mySession = session
-        Thread {
-            try {
-                val recognizer = ensureAsr(store)
-                mainHandler.post {
-                    if (mySession == session) openMic(recognizer, mySession)
+                    val keepPunctuation = keepPunctuation()
+                    recording = true
+                    if (::keyboard.isInitialized) keyboard.recording = true
+                    toast(getString(R.string.listening))
+                    Thread {
+                        runPushToTalk(record, recognizer, keepPunctuation, mySession)
+                    }.start()
                 }
             } catch (error: Throwable) {
                 mainHandler.post {
-                    if (mySession == session) toast("Model gagal dimuatkan: ${error.message}")
+                    if (mySession == session) {
+                        starting = false
+                        toast("Model gagal dimuatkan: ${error.message}")
+                    }
                 }
             }
         }.start()
     }
 
-    /** Loads the recogniser once, even if warm-up and a tap race each other. */
-    private fun ensureAsr(store: ModelStore): ScicomAsr = synchronized(this) {
-        asr ?: ScicomAsr(store.dir).also {
-            it.init()
-            asr = it
+    /** Stops the capture; the recording thread decodes and commits the text. */
+    private fun stopPushToTalk() {
+        if (recording) {
+            recording = false
+            if (::keyboard.isInitialized) keyboard.recording = false
+        } else if (starting) {
+            // Released before the recogniser was ready: abandon this press.
+            starting = false
+            session++
         }
     }
 
-    private fun openMic(recognizer: ScicomAsr, mySession: Int) {
-        if (recording) return
-        // Re-checked here: the permission can be revoked while the model loads.
-        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            toast(getString(R.string.mic_permission_needed))
-            return
-        }
-        val minBuffer = AudioRecord.getMinBufferSize(
-            ScicomAsr.SAMPLE_RATE,
-            AudioFormat.CHANNEL_IN_MONO,
-            AudioFormat.ENCODING_PCM_16BIT,
-        )
-        if (minBuffer <= 0) {
-            toast("Audio input not available")
-            return
-        }
-        val record = AudioRecord(
-            MediaRecorder.AudioSource.MIC,
-            ScicomAsr.SAMPLE_RATE,
-            AudioFormat.CHANNEL_IN_MONO,
-            AudioFormat.ENCODING_PCM_16BIT,
-            minBuffer * 2,
-        )
-        if (record.state != AudioRecord.STATE_INITIALIZED) {
+    /**
+     * Captures until the key is released (or the 30 s model limit), then decodes
+     * the whole utterance and inserts it in one commit.
+     */
+    private fun runPushToTalk(
+        record: AudioRecord,
+        recognizer: OfflineAsr,
+        keepPunctuation: Boolean,
+        mySession: Int,
+    ) {
+        val chunks = ArrayList<ShortArray>()
+        var total = 0
+        val limit = ScicomAsr.SAMPLE_RATE * MAX_PTT_SECONDS
+        try {
+            record.startRecording()
+            val buffer = ShortArray(ScicomAsr.SAMPLE_RATE / 10) // 100 ms
+            while (recording && mySession == session && total < limit) {
+                val read = record.read(buffer, 0, minOf(buffer.size, limit - total))
+                if (read <= 0) continue
+                chunks += buffer.copyOf(read)
+                total += read
+            }
+        } catch (error: Throwable) {
+            mainHandler.post {
+                if (mySession == session) toast("Dictation failed: ${error.message}")
+            }
+        } finally {
+            if (mySession == session) recording = false
+            mainHandler.post {
+                if (mySession == session && ::keyboard.isInitialized) keyboard.recording = false
+            }
+            runCatching { record.stop() }
             record.release()
-            toast("Microphone could not be opened")
+        }
+        if (mySession != session) return
+        if (total == 0) {
+            mainHandler.post { if (mySession == session) toast(getString(R.string.nothing_recorded)) }
             return
         }
 
-        val keepPunctuation = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getBoolean(KEY_KEEP_PUNCTUATION, true)
+        mainHandler.post {
+            if (mySession == session) {
+                toast(getString(if (total >= limit) R.string.transcribing_limit else R.string.transcribing))
+            }
+        }
+        val samples = FloatArray(total)
+        var offset = 0
+        for (chunk in chunks) {
+            for (sample in chunk) samples[offset++] = sample / 32768f
+        }
+        val text = try {
+            TextPolicy.finalize(recognizer.transcribe(samples), keepPunctuation)
+        } catch (error: Throwable) {
+            mainHandler.post {
+                if (mySession == session) toast("Dictation failed: ${error.message}")
+            }
+            return
+        }
+        mainHandler.post { if (mySession == session) commitFinal(text) }
+    }
 
+    // --- live dictation ---------------------------------------------------
+
+    private fun toggleLive() {
+        if (recording) {
+            stopLive()
+            return
+        }
+        if (starting) {
+            starting = false
+            session++
+            return
+        }
+        if (!hasMicPermission()) {
+            promptForMic()
+            return
+        }
+        val store = ModelStore(this, DictationMode.LIVE.model)
+        if (!store.isReady()) {
+            downloadModel(store)
+            return
+        }
+        prepareLive(store)
+    }
+
+    /** Model loading blocks, so it always happens off the main thread. */
+    private fun prepareLive(store: ModelStore) {
+        starting = true
+        val mySession = ++session
+        Thread {
+            try {
+                val recognizer = ensureStreaming(store)
+                mainHandler.post {
+                    if (mySession != session || !starting) return@post
+                    starting = false
+                    openLiveMic(recognizer, mySession)
+                }
+            } catch (error: Throwable) {
+                mainHandler.post {
+                    if (mySession == session) {
+                        starting = false
+                        toast("Model gagal dimuatkan: ${error.message}")
+                    }
+                }
+            }
+        }.start()
+    }
+
+    private fun openLiveMic(recognizer: ScicomAsr, mySession: Int) {
+        if (recording) return
+        val record = openRecorder() ?: return
+        val keepPunctuation = keepPunctuation()
         recording = true
         if (::keyboard.isInitialized) keyboard.recording = true
         toast(getString(R.string.listening))
-
-        record.startRecording()
-        Thread { runLoop(record, recognizer, keepPunctuation, mySession) }.start()
+        Thread { runLiveLoop(record, recognizer, keepPunctuation, mySession) }.start()
     }
 
     /** Reads the microphone and pushes partials to the composing text. */
-    private fun runLoop(record: AudioRecord, recognizer: ScicomAsr, keepPunctuation: Boolean, mySession: Int) {
+    private fun runLiveLoop(
+        record: AudioRecord,
+        recognizer: ScicomAsr,
+        keepPunctuation: Boolean,
+        mySession: Int,
+    ) {
         var stream: OnlineStream? = null
         try {
             stream = recognizer.createStream()
+            record.startRecording()
             val buffer = ShortArray(ScicomAsr.SAMPLE_RATE / 10) // 100 ms
             var lastPartial = ""
             while (recording && mySession == session) {
@@ -226,10 +341,66 @@ class ScicomImeService : InputMethodService(), KeyboardView.Listener {
             }
         } finally {
             stream?.let { recognizer.release(it) }
+            if (mySession == session) recording = false
+            mainHandler.post {
+                if (mySession == session && ::keyboard.isInitialized) keyboard.recording = false
+            }
             runCatching { record.stop() }
             record.release()
         }
     }
+
+    private fun stopLive() {
+        if (!recording) return
+        recording = false
+        if (::keyboard.isInitialized) keyboard.recording = false
+        toast(getString(R.string.stopped))
+    }
+
+    // --- microphone and text ---------------------------------------------
+
+    private fun hasMicPermission(): Boolean =
+        checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+
+    private fun promptForMic() {
+        toast(getString(R.string.mic_permission_needed))
+        startActivity(Intent(this, SettingsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+
+    /** Creates a 16 kHz mono recorder, or null (with a toast) on failure. */
+    @SuppressLint("MissingPermission") // hasMicPermission() is checked just below.
+    private fun openRecorder(): AudioRecord? {
+        // Re-checked here: the permission can be revoked while the model loads.
+        if (!hasMicPermission()) {
+            promptForMic()
+            return null
+        }
+        val minBuffer = AudioRecord.getMinBufferSize(
+            ScicomAsr.SAMPLE_RATE,
+            AudioFormat.CHANNEL_IN_MONO,
+            AudioFormat.ENCODING_PCM_16BIT,
+        )
+        if (minBuffer <= 0) {
+            toast("Audio input not available")
+            return null
+        }
+        val record = AudioRecord(
+            MediaRecorder.AudioSource.MIC,
+            ScicomAsr.SAMPLE_RATE,
+            AudioFormat.CHANNEL_IN_MONO,
+            AudioFormat.ENCODING_PCM_16BIT,
+            minBuffer * 2,
+        )
+        if (record.state != AudioRecord.STATE_INITIALIZED) {
+            record.release()
+            toast("Microphone could not be opened")
+            return null
+        }
+        return record
+    }
+
+    private fun keepPunctuation(): Boolean =
+        getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_KEEP_PUNCTUATION, true)
 
     private fun showPartial(text: String) {
         if (!recording) return
@@ -242,22 +413,58 @@ class ScicomImeService : InputMethodService(), KeyboardView.Listener {
         if (text.isNotEmpty()) connection.commitText(text, 1)
     }
 
-    /** Stops capture; the recording thread owns the AudioRecord and releases it. */
-    private fun stopDictation() {
+    /** Stops any capture and drops the text that has not been committed yet. */
+    private fun cancelDictation() {
         session++
-        if (!recording) return
         recording = false
+        starting = false
         if (::keyboard.isInitialized) keyboard.recording = false
-        toast(getString(R.string.stopped))
     }
 
-    /** Loads the model ahead of the first microphone tap. */
-    private fun warmUp() {
-        if (asr != null) return
-        val store = ModelStore(this)
+    // --- model loading ----------------------------------------------------
+
+    /** Loads the streaming recogniser once, even if warm-up and a tap race. */
+    private fun ensureStreaming(store: ModelStore): ScicomAsr = synchronized(this) {
+        streamingAsr ?: ScicomAsr(store.dir).also {
+            it.init()
+            streamingAsr = it
+        }
+    }
+
+    /** Loads the offline v6 recogniser once, even if warm-up and a hold race. */
+    private fun ensureOffline(store: ModelStore): OfflineAsr = synchronized(this) {
+        offlineAsr ?: OfflineAsr(store.dir).also {
+            it.init()
+            offlineAsr = it
+        }
+    }
+
+    /** Downloads the weights for the selected mode. */
+    private fun downloadModel(store: ModelStore) {
+        toast(getString(R.string.model_downloading))
+        Thread {
+            try {
+                store.download { }
+                mainHandler.post { toast(getString(R.string.model_ready_try_again)) }
+            } catch (error: Exception) {
+                mainHandler.post { toast(getString(R.string.model_download_failed)) }
+            }
+        }.start()
+    }
+
+    /** Loads the model ahead of the first microphone press. */
+    private fun warmUp(mode: DictationMode) {
+        val store = ModelStore(this, mode.model)
         if (!store.isReady()) return
         Thread {
-            runCatching { ensureAsr(store) }
+            runCatching {
+                when (mode) {
+                    DictationMode.PUSH_TO_TALK ->
+                        if (offlineAsr == null) ensureOffline(store)
+                    DictationMode.LIVE ->
+                        if (streamingAsr == null) ensureStreaming(store)
+                }
+            }
         }.start()
     }
 
@@ -268,5 +475,8 @@ class ScicomImeService : InputMethodService(), KeyboardView.Listener {
     companion object {
         const val PREFS = "scicom"
         const val KEY_KEEP_PUNCTUATION = "keep_punctuation"
+
+        /** v6 is trained on clips of up to about 30 seconds. */
+        private const val MAX_PTT_SECONDS = 30
     }
 }
