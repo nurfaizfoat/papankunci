@@ -6,11 +6,20 @@
 
     <string name="settings_title">Scicom</string>
     <string name="settings_intro">Malay + English · on device</string>
+    <string name="preview_label">PREVIEW</string>
 
+    <string name="section_keyboard">KEYBOARD</string>
     <string name="section_mic">MIC</string>
     <string name="section_voice">VOICE</string>
     <string name="section_model">MODEL</string>
     <string name="section_options">OPTIONS</string>
+
+    <string name="keyboard_title">Scicom Keyboard</string>
+    <string name="keyboard_status_active">Active</string>
+    <string name="keyboard_status_enabled">Enabled</string>
+    <string name="keyboard_status_off">Off</string>
+    <string name="keyboard_enable">Enable keyboard</string>
+    <string name="keyboard_switch">Switch keyboard</string>
 
     <string name="permission_title">Microphone</string>
     <string name="permission_status_missing">Needed</string>
@@ -32,7 +41,7 @@
     <string name="keep_punctuation">Punctuation</string>
     <string name="keep_punctuation_summary">Keep commas and full stops.</string>
 
-    <string name="keyboard_settings">Open keyboard settings</string>
+    <string name="keyboard_settings">Keyboard settings</string>
 
     <string name="keyboard_hint_hold">Hold to talk</string>
     <string name="keyboard_hint_tap">Tap to talk</string>

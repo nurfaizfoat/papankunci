@@ -44,8 +44,8 @@ scripts/fetch-sherpa-aar.sh
 ## Enable it
 
 1. Settings → System → Languages → On-screen keyboard → Manage keyboards → **Scicom Keyboard**
-2. Open the Scicom Keyboard app once: allow the microphone, choose a dictation mode,
-   tap **Download model**
+2. Open the Scicom Keyboard app once: enable the keyboard, allow the microphone,
+   choose a dictation mode, tap **Download model**
 3. In any text field switch to Scicom Keyboard
 
 Push-to-talk: hold the Hold to talk button, speak, release. Live words: tap the Hold to talk button
@@ -63,7 +63,7 @@ app/src/main/java/com/nurfaizfoat/scicomkeyboard/
   OfflineAsr.kt         sherpa-onnx whole-clip (v6) transducer wrapper
   Models.kt             model variants and the push-to-talk/live setting
   ModelStore.kt         finds or downloads the ONNX files into filesDir
-  SettingsActivity.kt   microphone permission, mode, model download, punctuation option
+  SettingsActivity.kt   keyboard status/switch, mic permission, mode, model, punctuation
   TextPolicy.kt         punctuation handling for recognizer output
 scripts/
   android-env.sh        JDK 21 + Android SDK environment

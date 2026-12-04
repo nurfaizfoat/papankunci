@@ -8,6 +8,7 @@ import android.content.res.ColorStateList
 import android.os.Bundle
 import android.provider.Settings
 import android.view.View
+import android.view.inputmethod.InputMethodManager
 import android.widget.Button
 import android.widget.ProgressBar
 import android.widget.RadioGroup
@@ -16,9 +17,9 @@ import android.widget.TextView
 import android.widget.Toast
 
 /**
- * Launcher activity: microphone permission, dictation mode, one-time model
- * download and the punctuation option. Kept framework-only so the app needs no
- * support library.
+ * Launcher activity: keyboard status/switch, microphone permission, dictation
+ * mode, one-time model download and the punctuation option. Kept framework-only
+ * so the app needs no support library.
  */
 class SettingsActivity : Activity() {
 
@@ -32,11 +33,15 @@ class SettingsActivity : Activity() {
     private lateinit var modelDot: View
     private lateinit var modelProgress: ProgressBar
     private lateinit var keepPunctuation: Switch
-    private lateinit var keyboardSettings: Button
+    private lateinit var keyboardStatus: TextView
+    private lateinit var keyboardDot: View
+    private lateinit var keyboardEnable: Button
+    private lateinit var keyboardOpen: Button
     private lateinit var keyboardPreview: KeyboardView
 
     private var mode = DictationMode.PUSH_TO_TALK
     private var downloading = false
+    private var keyboardEnabled = false
 
     private fun store(): ModelStore = ModelStore(this, mode.model)
 
@@ -54,7 +59,10 @@ class SettingsActivity : Activity() {
         modelDot = findViewById(R.id.model_dot)
         modelProgress = findViewById(R.id.model_progress)
         keepPunctuation = findViewById(R.id.keep_punctuation)
-        keyboardSettings = findViewById(R.id.keyboard_settings)
+        keyboardStatus = findViewById(R.id.keyboard_status)
+        keyboardDot = findViewById(R.id.keyboard_dot)
+        keyboardEnable = findViewById(R.id.keyboard_enable)
+        keyboardOpen = findViewById(R.id.keyboard_open)
         keyboardPreview = findViewById(R.id.keyboard_preview)
 
         // A non-interactive miniature of the real keyboard, so the theme is visible here.
@@ -64,9 +72,20 @@ class SettingsActivity : Activity() {
             requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQUEST_MIC)
         }
         modelButton.setOnClickListener { downloadModel() }
-        keyboardSettings.setOnClickListener {
-            startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
+        keyboardEnable.setOnClickListener {
+            if (keyboardEnabled) {
+                val imm = getSystemService(InputMethodManager::class.java)
+                if (imm == null) {
+                    openKeyboardSettings()
+                } else {
+                    runCatching { imm.showInputMethodPicker() }
+                        .onFailure { openKeyboardSettings() }
+                }
+            } else {
+                openKeyboardSettings()
+            }
         }
+        keyboardOpen.setOnClickListener { openKeyboardSettings() }
         modeGroup.setOnCheckedChangeListener { _, checkedId ->
             mode = if (checkedId == R.id.mode_push_to_talk) {
                 DictationMode.PUSH_TO_TALK
@@ -92,6 +111,11 @@ class SettingsActivity : Activity() {
         refresh()
     }
 
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus && ::keyboardStatus.isInitialized) refreshKeyboard()
+    }
+
     override fun onRequestPermissionsResult(
         requestCode: Int,
         permissions: Array<out String>,
@@ -102,6 +126,7 @@ class SettingsActivity : Activity() {
     }
 
     private fun refresh() {
+        refreshKeyboard()
         val granted = checkSelfPermission(Manifest.permission.RECORD_AUDIO) ==
             PackageManager.PERMISSION_GRANTED
         permissionStatus.text = getString(
@@ -133,6 +158,37 @@ class SettingsActivity : Activity() {
             )
             modelButton.visibility = if (ready) View.GONE else View.VISIBLE
         }
+    }
+
+    private fun refreshKeyboard() {
+        val imm = getSystemService(InputMethodManager::class.java)
+        keyboardEnabled = runCatching {
+            imm?.enabledInputMethodList?.any { it.packageName == packageName } == true
+        }.getOrDefault(false)
+        val current = Settings.Secure.getString(
+            contentResolver,
+            Settings.Secure.DEFAULT_INPUT_METHOD,
+        )?.startsWith(packageName) == true
+        val active = keyboardEnabled && current
+
+        val status = when {
+            active -> R.string.keyboard_status_active
+            keyboardEnabled -> R.string.keyboard_status_enabled
+            else -> R.string.keyboard_status_off
+        }
+        keyboardStatus.text = getString(status)
+        keyboardStatus.setTextColor(getColor(if (keyboardEnabled) R.color.brand else R.color.attention))
+        keyboardDot.backgroundTintList = ColorStateList.valueOf(
+            getColor(if (keyboardEnabled) R.color.brand else R.color.attention),
+        )
+
+        keyboardEnable.visibility = if (active) View.GONE else View.VISIBLE
+        keyboardEnable.setText(if (keyboardEnabled) R.string.keyboard_switch else R.string.keyboard_enable)
+        keyboardOpen.visibility = if (active) View.VISIBLE else View.GONE
+    }
+
+    private fun openKeyboardSettings() {
+        startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
     }
 
     private fun downloadModel() {
