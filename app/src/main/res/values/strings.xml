@@ -29,12 +29,13 @@
     <string name="mode_live_summary">Tap to start and stop.</string>
 
     <string name="model_title">Voice model</string>
-    <string name="model_summary_ready">Ready · %1$s</string>
+    <string name="model_name">Scicom-intl/Tiny-Malaysian-STT-Transducer</string>
+    <string name="model_status_ready">Ready</string>
+    <string name="model_summary_ready">%1$s %2$s</string>
     <string name="model_summary_missing">Not downloaded · 52 MB</string>
     <string name="model_summary_downloading">Downloading…</string>
     <string name="model_summary_failed">Download failed</string>
     <string name="model_v6">v6</string>
-    <string name="model_streaming">Streaming 320 ms</string>
     <string name="model_download">Download</string>
 
     <string name="keep_punctuation">Punctuation</string>

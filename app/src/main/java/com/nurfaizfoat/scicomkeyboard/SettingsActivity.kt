@@ -40,6 +40,7 @@ class SettingsActivity : Activity() {
     private lateinit var modePushToTalk: RadioButton
     private lateinit var modeLive: RadioButton
     private lateinit var modelSummary: TextView
+    private lateinit var modelStatus: TextView
     private lateinit var modelDownload: Button
     private lateinit var modelProgress: ProgressBar
     private lateinit var punctuationRow: View
@@ -66,6 +67,7 @@ class SettingsActivity : Activity() {
         modePushToTalk = findViewById(R.id.mode_push_to_talk)
         modeLive = findViewById(R.id.mode_live)
         modelSummary = findViewById(R.id.model_summary)
+        modelStatus = findViewById(R.id.model_status)
         modelDownload = findViewById(R.id.model_download)
         modelProgress = findViewById(R.id.model_progress)
         punctuationRow = findViewById(R.id.punctuation_row)
@@ -187,14 +189,16 @@ class SettingsActivity : Activity() {
     private fun refreshModel() {
         val ready = store().isReady()
         if (ready) {
-            val variant = getString(
-                if (mode == DictationMode.PUSH_TO_TALK) R.string.model_v6 else R.string.model_streaming,
+            modelSummary.text = getString(
+                R.string.model_summary_ready,
+                getString(R.string.model_name),
+                getString(R.string.model_v6),
             )
-            modelSummary.text = getString(R.string.model_summary_ready, variant)
         } else {
             modelSummary.text = getString(R.string.model_summary_missing)
         }
         modelSummary.setTextColor(getColor(R.color.text_muted))
+        modelStatus.visibility = if (ready) View.VISIBLE else View.GONE
         modelDownload.visibility = if (ready) View.GONE else View.VISIBLE
         modelDownload.isEnabled = true
     }
@@ -222,6 +226,7 @@ class SettingsActivity : Activity() {
         downloading = true
         val downloadStore = store()
         setModeControlsEnabled(false)
+        modelStatus.visibility = View.GONE
         modelDownload.visibility = View.GONE
         modelProgress.visibility = View.VISIBLE
         modelProgress.progress = 0
@@ -247,6 +252,7 @@ class SettingsActivity : Activity() {
                     setModeControlsEnabled(true)
                     modelSummary.text = getString(R.string.model_summary_failed)
                     modelSummary.setTextColor(getColor(R.color.record))
+                    modelStatus.visibility = View.GONE
                     modelDownload.visibility = View.VISIBLE
                     modelDownload.isEnabled = true
                     toast(getString(R.string.model_download_failed))
