@@ -5,6 +5,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.graphics.Color
 import android.inputmethodservice.InputMethodService
 import android.inputmethodservice.InputMethodService.Insets
@@ -126,6 +127,16 @@ class PapankunciImeService : InputMethodService(), KeyboardView.Listener {
             keyboard.left, keyboard.top, keyboard.right, keyboard.bottom,
         )
     }
+
+    /**
+     * Raise the keys even when the system reports a hardware keyboard
+     * (Chromebooks, tablets, desktop modes). The platform refuses to show an
+     * IME in that case; Gboard shows its keys anyway, and this keyboard has no
+     * hardware equivalent. The rest of the platform's rules still apply.
+     */
+    override fun onEvaluateInputViewShown(): Boolean =
+        super.onEvaluateInputViewShown() ||
+            resources.configuration.keyboard != Configuration.KEYBOARD_NOKEYS
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)

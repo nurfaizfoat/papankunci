@@ -7,6 +7,11 @@ plugins {
 // it is used instead of the JitPack artifact (see scripts/fetch-sherpa-aar.sh).
 val localSherpaAar = file("libs/sherpa-onnx.aar")
 
+// The sherpa AAR also ships x86_64, so building with -PemulatorAbi adds it and
+// lets scripts/emulator.sh run the keyboard on an API 36 image. Release APKs
+// stay ARM-only, which is what phones and Play expect.
+val emulatorAbi = providers.gradleProperty("emulatorAbi").isPresent
+
 android {
     namespace = "com.nurfaizfoat.papankunci"
     compileSdk = 36
@@ -14,15 +19,19 @@ android {
 
     defaultConfig {
         applicationId = "com.nurfaizfoat.papankunci"
-        // Android 11 (API 30) is the floor; targetSdk 33 covers Android 13 behaviour.
+        // Android 11 (API 30) is the floor; Play requires targeting API 36.
         minSdk = 30
-        targetSdk = 33
+        targetSdk = 36
         versionCode = 1
         versionName = "0.1.0"
 
         ndk {
-            // Real devices only; add "x86_64" when you need an emulator image.
-            abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+            // Real devices only, plus x86_64 when the emulator build asks for it.
+            abiFilters += buildList {
+                add("arm64-v8a")
+                add("armeabi-v7a")
+                if (emulatorAbi) add("x86_64")
+            }
         }
     }
 

@@ -20,7 +20,7 @@ its own foreground and background colour in Settings.
 | | |
 |---|---|
 | Min Android | **11 (API 30)** |
-| Target | **13 (API 33)** — behaves correctly on Android 11, 12 and 13 |
+| Target | **16 (API 36)** — the version Play now requires for new apps and updates |
 | Compile SDK | 36, Build Tools 35.0.0 |
 | Model | `Scicom-intl/Tiny-Malaysian-STT-Transducer`, v6 root or `streaming/320ms`, ~51 MB int8 |
 | Runtime | `sherpa-onnx` Android AAR (JitPack), offline or streaming recognizer, 1 thread |
@@ -37,6 +37,13 @@ Or do both and install on a connected device:
 
 ```sh
 scripts/install.sh
+```
+
+Or run the keyboard on a headless API 36 emulator (Play's target API), which
+needs about 2 GB for the system image on first run:
+
+```sh
+scripts/emulator.sh
 ```
 
 If JitPack is unreachable, fetch the release AAR instead — `app/build.gradle.kts`
@@ -76,6 +83,7 @@ app/src/main/java/com/nurfaizfoat/papankunci/
 scripts/
   android-env.sh        JDK 21 + Android SDK environment
   install.sh            build + adb install + enable steps
+  emulator.sh           headless API 36 emulator + x86_64 debug build
   fetch-sherpa-aar.sh   offline sherpa-onnx AAR fallback
 ```
 
