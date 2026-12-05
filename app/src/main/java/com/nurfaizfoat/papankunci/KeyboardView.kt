@@ -30,6 +30,7 @@ import kotlin.math.floor
 import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import kotlin.math.sqrt
 
 /**
  * A small, dependency-free keyboard in the Gboard tradition.
@@ -819,7 +820,8 @@ class KeyboardView @JvmOverloads constructor(
 
         val level = waveLevel.coerceIn(0f, 1f)
         val breath = if (recording) 1f + 0.02f * sin(wavePhase * 0.8f) else 1f
-        val amplitude = halfHeight * (0.32f + 0.34f * level) * breath
+        // Silence is a flat line; the ribbon only rises once there is audio.
+        val amplitude = halfHeight * 0.66f * sqrt(level) * breath
 
         // A faint echo sits behind the main ribbon for depth.
         traceWaveRibbon(
