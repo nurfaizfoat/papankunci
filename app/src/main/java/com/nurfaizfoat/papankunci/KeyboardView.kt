@@ -112,9 +112,11 @@ class KeyboardView @JvmOverloads constructor(
                     waveLevels.any { it > 0.01f }
                 ) {
                     waveSettling = true
+                    waveSettleProgress = 0f
                 }
             } else {
                 waveSettling = false
+                waveSettleProgress = 0f
             }
             if (::accessibilityHelper.isInitialized) accessibilityHelper.invalidateRoot()
             if (isAttachedToWindow) {
@@ -213,6 +215,7 @@ class KeyboardView @JvmOverloads constructor(
     private val wavePath = Path()
     private var waveLastFrameTime = 0L
     private var waveSettling = false
+    private var waveSettleProgress = 0f
     private var waveColorsBase = Int.MIN_VALUE
     private var waveShadersBase = Int.MIN_VALUE
     private var waveShadersLeft = 0f
@@ -876,13 +879,13 @@ class KeyboardView @JvmOverloads constructor(
                 ((now - waveLastFrameTime) / 1000f).coerceIn(0f, 0.1f)
             }
             waveLastFrameTime = now
-            var loudest = 0f
+            waveSettleProgress = (waveSettleProgress + delta / WAVE_SETTLE_SECONDS)
+                .coerceAtMost(1f)
             for (index in waveLayers.indices) {
                 waveLevels[index] *= exp(-delta * WAVE_DECAY_RATE)
                 wavePhases[index] += delta * WAVE_PHASE_BASE * 0.6f * waveLayers[index].speed
-                loudest = maxOf(loudest, waveLevels[index])
             }
-            if (loudest < 0.012f) {
+            if (waveSettleProgress >= 1f) {
                 waveLevels.fill(0f)
                 waveSettling = false
                 waveLastFrameTime = 0L
@@ -890,6 +893,15 @@ class KeyboardView @JvmOverloads constructor(
         } else {
             waveLastFrameTime = 0L
             waveLevels.fill(0f)
+        }
+
+        // Smoothstep the final approach so the last visible pixels reach the
+        // line with zero slope instead of blinking out.
+        val settle = if (waveSettling) {
+            val progress = waveSettleProgress
+            1f - progress * progress * (3f - 2f * progress)
+        } else {
+            1f
         }
 
         val shaders = waveShaders(left, right, centerY)
@@ -904,10 +916,17 @@ class KeyboardView @JvmOverloads constructor(
                 1f
             }
             val amplitude = halfHeight * WAVE_MAX_AMPLITUDE *
-                layer.amplitudeScale * sqrt(responsive) * breath
-            // At silence only the chosen colour should draw the flat line;
-            // the accent ribbons appear as soon as they have any height.
-            if (index != 0 && amplitude < 0.6f) continue
+                layer.amplitudeScale * sqrt(responsive) * breath * settle
+            // At silence only the chosen colour should draw the flat line.
+            // Accent ribbons fade in as they gain height instead of popping
+            // into existence.
+            val layerFade = if (index == 0) {
+                1f
+            } else {
+                (amplitude / (2f * density)).coerceIn(0f, 1f)
+            }
+            if (layerFade <= 0f) continue
+            val layerAlpha = (layer.alpha * layerFade).roundToInt().coerceIn(0, 255)
             traceWaveRibbon(
                 wavePath,
                 left,
@@ -925,14 +944,14 @@ class KeyboardView @JvmOverloads constructor(
 
             // Wide, low-alpha stroke gives this layer a soft halo.
             wavePaint.strokeWidth = 6f * density
-            wavePaint.alpha = (layer.alpha * 0.12f).roundToInt().coerceIn(0, 255)
+            wavePaint.alpha = (layerAlpha * 0.12f).roundToInt().coerceIn(0, 255)
             canvas.drawPath(wavePath, wavePaint)
 
-            waveFillPaint.alpha = (layer.alpha * 0.32f).roundToInt().coerceIn(0, 255)
+            waveFillPaint.alpha = (layerAlpha * 0.32f).roundToInt().coerceIn(0, 255)
             canvas.drawPath(wavePath, waveFillPaint)
 
             wavePaint.strokeWidth = 1.2f * density
-            wavePaint.alpha = layer.alpha
+            wavePaint.alpha = layerAlpha
             canvas.drawPath(wavePath, wavePaint)
         }
     }
@@ -1592,6 +1611,7 @@ class KeyboardView @JvmOverloads constructor(
         const val WAVE_PHASE_BASE = 2.0f
         const val WAVE_PHASE_RANGE = 2.4f
         const val WAVE_DECAY_RATE = 6f
+        const val WAVE_SETTLE_SECONDS = 0.75f
         const val WAVE_EDGE_FADE = 0.20f
         const val EMOJI_COLUMNS = 10
         const val EMOJI_GRID_ROWS = 2
