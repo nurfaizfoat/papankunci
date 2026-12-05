@@ -62,6 +62,7 @@ class PapankunciImeService : InputMethodService(), KeyboardView.Listener {
     private var micHeld = false
 
     private var shiftOn = false
+    private var capsLockOn = false
 
     /** Personal-word rewrites, reloaded whenever an input view starts. */
     @Volatile
@@ -132,6 +133,9 @@ class PapankunciImeService : InputMethodService(), KeyboardView.Listener {
         if (::keyboard.isInitialized) {
             keyboard.holdToTalk = mode == DictationMode.PUSH_TO_TALK
             keyboard.editorAction = EditorAction.from(info?.imeOptions ?: 0)
+            // The view can be recreated while the service keeps its key state.
+            keyboard.shift = shiftOn
+            keyboard.capsLock = capsLockOn
         }
         personalWords = PersonalWords.read(this)
         warmUp(mode)
@@ -167,7 +171,7 @@ class PapankunciImeService : InputMethodService(), KeyboardView.Listener {
         val connection = currentInputConnection
         when (key.type) {
             KeyboardView.KeyType.LETTER -> {
-                val text = if (shiftOn) key.label.uppercase() else key.label
+                val text = if (shiftOn || capsLockOn) key.label.uppercase() else key.label
                 connection?.commitText(text, 1)
                 if (shiftOn) {
                     shiftOn = false
@@ -177,8 +181,14 @@ class PapankunciImeService : InputMethodService(), KeyboardView.Listener {
             KeyboardView.KeyType.SPACE -> connection?.commitText(" ", 1)
             KeyboardView.KeyType.DEL -> deleteBackward()
             KeyboardView.KeyType.SHIFT -> {
-                shiftOn = !shiftOn
+                if (capsLockOn) {
+                    capsLockOn = false
+                    shiftOn = false
+                } else {
+                    shiftOn = !shiftOn
+                }
                 keyboard.shift = shiftOn
+                keyboard.capsLock = capsLockOn
             }
             KeyboardView.KeyType.ENTER -> sendEnter()
             // The microphone is driven by onKeyDown/onKeyUp so a hold can be detected.
@@ -242,8 +252,16 @@ class PapankunciImeService : InputMethodService(), KeyboardView.Listener {
      * Send/Search/Go, so a chat box can still start a new line.
      */
     override fun onKeyLongPress(key: KeyboardView.Key) {
-        if (key.type != KeyboardView.KeyType.ENTER) return
-        currentInputConnection?.commitText("\n", 1)
+        when (key.type) {
+            KeyboardView.KeyType.ENTER -> currentInputConnection?.commitText("\n", 1)
+            KeyboardView.KeyType.SHIFT -> {
+                capsLockOn = true
+                shiftOn = false
+                keyboard.shift = false
+                keyboard.capsLock = true
+            }
+            else -> Unit
+        }
     }
 
     /**

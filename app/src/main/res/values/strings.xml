@@ -64,6 +64,7 @@
     <string name="key_backspace">delete</string>
     <string name="key_shift">shift</string>
     <string name="key_shift_on">shift on</string>
+    <string name="key_caps_lock">caps lock on</string>
     <string name="key_enter">enter</string>
     <string name="key_symbols">symbols and numbers</string>
     <string name="key_letters">letters</string>

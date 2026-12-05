@@ -78,8 +78,16 @@ class KeyboardView @JvmOverloads constructor(
 
     var listener: Listener? = null
 
-    /** Caps-lock style state for the letter keys. */
+    /** One-shot shift: the next letter is uppercase, then the state clears. */
     var shift = false
+        set(value) {
+            field = value
+            if (::accessibilityHelper.isInitialized) accessibilityHelper.invalidateRoot()
+            invalidate()
+        }
+
+    /** Sticky caps lock: letters stay uppercase until Shift is tapped again. */
+    var capsLock = false
         set(value) {
             field = value
             if (::accessibilityHelper.isInitialized) accessibilityHelper.invalidateRoot()
@@ -255,6 +263,18 @@ class KeyboardView @JvmOverloads constructor(
         }
     }
 
+    /** Holding Shift turns on caps lock; a tap still toggles one-shot shift. */
+    private val shiftLongPress = object : Runnable {
+        override fun run() {
+            val press = presses.values.firstOrNull { it.key?.type == KeyType.SHIFT } ?: return
+            press.longPressed = true
+            clearPreview()
+            performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+            listener?.onKeyLongPress(press.key!!)
+            invalidate()
+        }
+    }
+
     private lateinit var accessibilityHelper: ExploreByTouchHelper
 
     init {
@@ -301,7 +321,7 @@ class KeyboardView @JvmOverloads constructor(
                 node.contentDescription = keyDescription(key)
                 if (key.type == KeyType.SHIFT) {
                     node.isCheckable = true
-                    node.isChecked = shift
+                    node.isChecked = shift || capsLock
                 }
                 if (key.type == KeyType.TAB) {
                     node.isCheckable = true
@@ -639,7 +659,7 @@ class KeyboardView @JvmOverloads constructor(
     /** Letter labels depend on the shift state, so they are computed once. */
     private fun textFor(): (Key) -> String = { key ->
         when (key.type) {
-            KeyType.LETTER -> if (shift) key.label.uppercase() else key.label
+            KeyType.LETTER -> if (shift || capsLock) key.label.uppercase() else key.label
             else -> key.label
         }
     }
@@ -816,7 +836,7 @@ class KeyboardView @JvmOverloads constructor(
     private fun drawKey(canvas: Canvas, rect: RectF, key: Key, isPressed: Boolean, text: (Key) -> String) {
         if (key.type == KeyType.SPACER || key.type == KeyType.MIC) return
 
-        val shiftActive = key.type == KeyType.SHIFT && shift
+        val shiftActive = key.type == KeyType.SHIFT && (shift || capsLock)
         val actionEnter = key.type == KeyType.ENTER && editorAction != EditorAction.RETURN
         val activeTab = key.type == KeyType.TAB && key.category == emojiCategory
         val inset = if (isPressed) 1f * density else 0f
@@ -861,7 +881,11 @@ class KeyboardView @JvmOverloads constructor(
             return
         }
 
-        val drawable = if (key.icon != 0) iconFor(key.icon) else null
+        val drawable = when {
+            key.type == KeyType.SHIFT && capsLock -> iconFor(R.drawable.ic_shift_lock)
+            key.icon != 0 -> iconFor(key.icon)
+            else -> null
+        }
         if (drawable != null) {
             val half = (rect.height() * iconHalf).roundToInt() / 2
             val cx = centerX.roundToInt()
@@ -898,7 +922,7 @@ class KeyboardView @JvmOverloads constructor(
 
     /** A Gboard-style magnified label above the pressed letter. */
     private fun drawPreview(canvas: Canvas, rect: RectF, key: Key) {
-        val label = if (shift) key.label.uppercase() else key.label
+        val label = if (shift || capsLock) key.label.uppercase() else key.label
         val bubbleWidth = rect.width() * 1.15f
         val bubbleHeight = rect.height() * 1.35f
         val centerX = rect.centerX()
@@ -920,7 +944,13 @@ class KeyboardView @JvmOverloads constructor(
     private fun keyDescription(key: Key): String = when (key.type) {
         KeyType.SPACE -> context.getString(R.string.key_space)
         KeyType.DEL -> context.getString(R.string.key_backspace)
-        KeyType.SHIFT -> context.getString(if (shift) R.string.key_shift_on else R.string.key_shift)
+        KeyType.SHIFT -> context.getString(
+            when {
+                capsLock -> R.string.key_caps_lock
+                shift -> R.string.key_shift_on
+                else -> R.string.key_shift
+            },
+        )
         KeyType.ENTER -> if (editorAction != EditorAction.RETURN) {
             context.getString(editorAction.labelRes)
         } else {
@@ -971,7 +1001,8 @@ class KeyboardView @JvmOverloads constructor(
     /** Acts on a key as the finger lands; returns false when the key acts on release instead. */
     private fun actOnPress(key: Key): Boolean = when (key.type) {
         // These wait for the lift so a thumb grazing them does nothing.
-        KeyType.PAGE, KeyType.ENTER -> false
+        // Shift waits too, so a hold can turn on caps lock.
+        KeyType.PAGE, KeyType.ENTER, KeyType.SHIFT -> false
         KeyType.TAB -> {
             showCategory(key.category ?: EmojiStore.RECENTS)
             true
@@ -1003,6 +1034,7 @@ class KeyboardView @JvmOverloads constructor(
     override fun onDetachedFromWindow() {
         stopDeleteRepeat()
         handler.removeCallbacks(enterLongPress)
+        handler.removeCallbacks(shiftLongPress)
         super.onDetachedFromWindow()
     }
 
@@ -1034,9 +1066,14 @@ class KeyboardView @JvmOverloads constructor(
                     performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                     listener?.onKeyDown(key)
                     press.acted = actOnPress(key)
-                    if (key.type == KeyType.ENTER) {
+                    when (key.type) {
                         // Held: a line break. Tapped: the editor action, on release.
-                        handler.postDelayed(enterLongPress, ENTER_LONG_PRESS_MS)
+                        KeyType.ENTER ->
+                            handler.postDelayed(enterLongPress, ENTER_LONG_PRESS_MS)
+                        // Held: caps lock. Tapped: one-shot shift, on release.
+                        KeyType.SHIFT ->
+                            handler.postDelayed(shiftLongPress, SHIFT_LONG_PRESS_MS)
+                        else -> Unit
                     }
                 }
                 invalidate()
@@ -1113,6 +1150,13 @@ class KeyboardView @JvmOverloads constructor(
                                 listener?.onKey(key)
                             }
                         }
+                        KeyType.SHIFT -> {
+                            handler.removeCallbacks(shiftLongPress)
+                            if (!press.longPressed && tapped) {
+                                performClick()
+                                listener?.onKey(key)
+                            }
+                        }
                         KeyType.PAGE -> if (tapped) showPage(key.page ?: Page.LETTERS)
                         KeyType.DEL -> stopDeleteRepeat()
                         KeyType.TAB -> Unit // acted on press
@@ -1130,6 +1174,7 @@ class KeyboardView @JvmOverloads constructor(
             MotionEvent.ACTION_CANCEL -> {
                 stopDeleteRepeat()
                 handler.removeCallbacks(enterLongPress)
+                handler.removeCallbacks(shiftLongPress)
                 clearPreview()
                 val wasHoldingMic = holdingMic
                 holdingMic = false
@@ -1183,6 +1228,7 @@ class KeyboardView @JvmOverloads constructor(
         const val DELETE_INITIAL_MS = 400L
         const val DELETE_REPEAT_MS = 55L
         const val ENTER_LONG_PRESS_MS = 400L
+        const val SHIFT_LONG_PRESS_MS = 400L
         const val MATRIX_ROWS = 6
         const val MATRIX_INACTIVE_OPACITY = 0.2f
         const val MATRIX_BASELINE_ROWS = 2
