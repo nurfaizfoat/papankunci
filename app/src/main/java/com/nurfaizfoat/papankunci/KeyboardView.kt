@@ -3,7 +3,9 @@ package com.nurfaizfoat.papankunci
 import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Typeface
@@ -21,6 +23,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
 import androidx.customview.widget.ExploreByTouchHelper
 import org.xmlpull.v1.XmlPullParser
+import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.min
@@ -112,6 +115,7 @@ class KeyboardView @JvmOverloads constructor(
     var inputLevel = 0f
         set(value) {
             field = value.coerceIn(0f, 1f)
+            invalidate()
         }
 
     /** Whether the mic starts on press (push-to-talk) or on release (tap to talk). */
@@ -155,15 +159,41 @@ class KeyboardView @JvmOverloads constructor(
     private val backgroundColor = context.getColor(R.color.keyboard_bg)
     private val toolbarBg = context.getColor(R.color.toolbar_bg)
 
+    /** Which animation the voice display draws while dictating. */
+    var visualizerStyle = VisualizerStyle.DOT_MATRIX
+        set(value) {
+            field = value
+            invalidate()
+        }
+
+    /** Active colour of the current visualizer: the dots or the wave line. */
+    var visualizerColor = recordingColor
+        set(value) {
+            field = value
+            invalidate()
+        }
+
+    /** Panel behind the visualizer, also used to derive its idle border. */
+    var visualizerBackground = matrixBg
+        set(value) {
+            field = value
+            invalidate()
+        }
+
     private val keyPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeWidth = density
     }
     private val toolbarPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = recordingColor
+    private val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val wavePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
     }
+    private val wavePath = Path()
+    private val waveEchoPath = Path()
     private val pageDotPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop.toFloat()
     private val swipeDistance = 44f * density
@@ -665,13 +695,13 @@ class KeyboardView @JvmOverloads constructor(
     }
 
     private fun drawToolbar(canvas: Canvas) {
-        // Two keys share the strip: a read-only dot-matrix display on the left,
-        // and a hug-content talk button on the right.
+        // Two keys share the strip: a read-only visualizer on the left, and a
+        // hug-content talk button on the right.
         val active = holdingMic || recording
 
-        toolbarPaint.color = matrixBg
+        toolbarPaint.color = visualizerBackground
         canvas.drawRoundRect(matrixKeyRect, radius, radius, toolbarPaint)
-        borderPaint.color = if (recording) recordingColor else matrixBorder
+        borderPaint.color = if (recording) visualizerColor else visualizerBorder()
         canvas.drawRoundRect(matrixKeyRect, radius, radius, borderPaint)
 
         toolbarPaint.color = if (active) activeBg else toolbarBg
@@ -689,7 +719,25 @@ class KeyboardView @JvmOverloads constructor(
             (hintPaint.descent() + hintPaint.ascent()) / 2f
         canvas.drawText(label, talkButtonRect.centerX(), baseline, hintPaint)
 
-        drawMatrixKey(canvas)
+        when (visualizerStyle) {
+            VisualizerStyle.DOT_MATRIX -> drawMatrixKey(canvas)
+            VisualizerStyle.WAVE -> drawWaveKey(canvas)
+        }
+    }
+
+    /** A restrained border that belongs to whatever background colour was chosen. */
+    private fun visualizerBorder(): Int = blend(visualizerBackground, visualizerColor, 0.35f)
+
+    private fun blend(base: Int, tint: Int, amount: Float): Int {
+        val fraction = amount.coerceIn(0f, 1f)
+        fun channel(from: Int, to: Int): Int =
+            (from * (1f - fraction) + to * fraction).roundToInt().coerceIn(0, 255)
+        return Color.argb(
+            Color.alpha(base),
+            channel(Color.red(base), Color.red(tint)),
+            channel(Color.green(base), Color.green(tint)),
+            channel(Color.blue(base), Color.blue(tint)),
+        )
     }
 
     private fun drawMatrixKey(canvas: Canvas) {
@@ -708,6 +756,77 @@ class KeyboardView @JvmOverloads constructor(
         val left = matrixKeyRect.left + insetX
         val top = matrixKeyRect.top + insetY
         drawMatrixCells(canvas, left, top, dotSize, dotGap, columns)
+    }
+
+    /**
+     * A travelling sine wave for the voice bar. Its amplitude and speed rise
+     * with the microphone level, while a slow pulse keeps the line alive during
+     * speech. The wave pinches to the centre at both ends so it fits the key.
+     */
+    private fun drawWaveKey(canvas: Canvas) {
+        val insetX = 2f * density
+        val top = matrixKeyRect.top + 2f * density
+        val bottom = matrixKeyRect.bottom - 2f * density
+        val left = matrixKeyRect.left + insetX
+        val right = matrixKeyRect.right - insetX
+        val width = right - left
+        val halfHeight = (bottom - top) / 2f
+        if (width <= 0f || halfHeight <= 0f) return
+
+        val centerY = (top + bottom) / 2f
+        val level = inputLevel.coerceIn(0f, 1f)
+        val now = SystemClock.uptimeMillis() / 1000f
+        val idle = halfHeight * 0.18f
+        val live = halfHeight * 0.88f
+        val pulse = if (recording) 0.82f + 0.18f * sin(now * 5.4f) else 1f
+        val amplitude = (idle + (live - idle) * level) * pulse
+        val cycles = 1.3f + 1.8f * level
+        val phase = if (recording) now * (2.4f + 6.2f * level) else 0f
+
+        wavePaint.color = visualizerColor
+        traceWave(wavePath, left, width, centerY, amplitude, cycles, phase)
+
+        // Soft glow, then a quieter opposite phase behind the main line.
+        wavePaint.strokeWidth = 7f * density
+        wavePaint.alpha = (40 + 100 * level).roundToInt().coerceIn(0, 140)
+        canvas.drawPath(wavePath, wavePaint)
+
+        traceWave(
+            waveEchoPath,
+            left,
+            width,
+            centerY,
+            amplitude * 0.55f,
+            cycles + 0.2f,
+            phase + 1.2f,
+        )
+        wavePaint.strokeWidth = 1.4f * density
+        wavePaint.alpha = 110
+        canvas.drawPath(waveEchoPath, wavePaint)
+
+        wavePaint.strokeWidth = 1.9f * density
+        wavePaint.alpha = 255
+        canvas.drawPath(wavePath, wavePaint)
+    }
+
+    private fun traceWave(
+        path: Path,
+        left: Float,
+        width: Float,
+        centerY: Float,
+        amplitude: Float,
+        cycles: Float,
+        phase: Float,
+    ) {
+        path.rewind()
+        val samples = 56
+        for (index in 0..samples) {
+            val u = index / samples.toFloat()
+            val taper = sin(PI.toFloat() * u)
+            val x = left + u * width
+            val y = centerY + sin(u * cycles * TWO_PI + phase) * amplitude * taper
+            if (index == 0) path.moveTo(x, y) else path.lineTo(x, y)
+        }
     }
 
     /**
@@ -730,6 +849,7 @@ class KeyboardView @JvmOverloads constructor(
         columns: Int,
     ) {
         val capacities = capacitiesFor(columns)
+        dotPaint.color = visualizerColor
         val counts = if (!ValueAnimator.areAnimatorsEnabled()) {
             if (recording) {
                 capacities
@@ -1230,6 +1350,7 @@ class KeyboardView @JvmOverloads constructor(
         const val ENTER_LONG_PRESS_MS = 400L
         const val SHIFT_LONG_PRESS_MS = 400L
         const val MATRIX_ROWS = 6
+        const val TWO_PI = 6.2831855f
         const val MATRIX_INACTIVE_OPACITY = 0.2f
         const val MATRIX_BASELINE_ROWS = 2
         const val EMOJI_COLUMNS = 10

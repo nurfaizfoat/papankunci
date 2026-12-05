@@ -70,6 +70,139 @@
         <TextView
             style="@style/SettingsHeader"
             android:layout_marginTop="32dp"
+            android:text="@string/section_visualizer" />
+
+        <RadioGroup
+            android:id="@+id/visualizer_group"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical">
+
+            <RadioButton
+                android:id="@+id/visualizer_dot_matrix"
+                style="@style/SettingsRadioRow"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content" />
+
+            <View style="@style/SettingsDivider" />
+
+            <RadioButton
+                android:id="@+id/visualizer_wave"
+                style="@style/SettingsRadioRow"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content" />
+        </RadioGroup>
+
+        <View style="@style/SettingsDivider" />
+
+        <TextView
+            style="@style/SettingsHeader"
+            android:layout_marginTop="32dp"
+            android:text="@string/section_visualizer_colors" />
+
+        <TextView
+            style="@style/RowSummary"
+            android:text="@string/visualizer_colors_help" />
+
+        <LinearLayout
+            android:id="@+id/visualizer_dot_color_row"
+            style="@style/SettingsRow"
+            android:background="?android:attr/selectableItemBackground"
+            android:clickable="true"
+            android:focusable="true">
+
+            <TextView
+                style="@style/RowTitle"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="@string/visualizer_dot_color" />
+
+            <View
+                android:id="@+id/visualizer_dot_color_swatch"
+                android:layout_width="28dp"
+                android:layout_height="28dp"
+                android:layout_marginStart="16dp"
+                android:importantForAccessibility="no" />
+        </LinearLayout>
+
+        <View style="@style/SettingsDivider" />
+
+        <LinearLayout
+            android:id="@+id/visualizer_dot_background_row"
+            style="@style/SettingsRow"
+            android:background="?android:attr/selectableItemBackground"
+            android:clickable="true"
+            android:focusable="true">
+
+            <TextView
+                style="@style/RowTitle"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="@string/visualizer_dot_background" />
+
+            <View
+                android:id="@+id/visualizer_dot_background_swatch"
+                android:layout_width="28dp"
+                android:layout_height="28dp"
+                android:layout_marginStart="16dp"
+                android:importantForAccessibility="no" />
+        </LinearLayout>
+
+        <View style="@style/SettingsDivider" />
+
+        <LinearLayout
+            android:id="@+id/visualizer_wave_color_row"
+            style="@style/SettingsRow"
+            android:background="?android:attr/selectableItemBackground"
+            android:clickable="true"
+            android:focusable="true">
+
+            <TextView
+                style="@style/RowTitle"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="@string/visualizer_wave_color" />
+
+            <View
+                android:id="@+id/visualizer_wave_color_swatch"
+                android:layout_width="28dp"
+                android:layout_height="28dp"
+                android:layout_marginStart="16dp"
+                android:importantForAccessibility="no" />
+        </LinearLayout>
+
+        <View style="@style/SettingsDivider" />
+
+        <LinearLayout
+            android:id="@+id/visualizer_wave_background_row"
+            style="@style/SettingsRow"
+            android:background="?android:attr/selectableItemBackground"
+            android:clickable="true"
+            android:focusable="true">
+
+            <TextView
+                style="@style/RowTitle"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="@string/visualizer_wave_background" />
+
+            <View
+                android:id="@+id/visualizer_wave_background_swatch"
+                android:layout_width="28dp"
+                android:layout_height="28dp"
+                android:layout_marginStart="16dp"
+                android:importantForAccessibility="no" />
+        </LinearLayout>
+
+        <View style="@style/SettingsDivider" />
+
+        <TextView
+            style="@style/SettingsHeader"
+            android:layout_marginTop="32dp"
             android:text="@string/section_keyboard" />
 
         <LinearLayout

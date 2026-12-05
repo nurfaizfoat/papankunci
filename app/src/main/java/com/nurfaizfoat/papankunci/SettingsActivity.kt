@@ -5,8 +5,10 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Color
 import android.graphics.Outline
 import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.provider.Settings
 import android.text.InputType
@@ -22,6 +24,7 @@ import android.view.ViewOutlineProvider
 import android.view.inputmethod.InputMethodManager
 import android.widget.Button
 import android.widget.EditText
+import android.widget.GridLayout
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.RadioButton
@@ -29,6 +32,7 @@ import android.widget.RadioGroup
 import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
+import java.util.Locale
 import kotlin.math.roundToInt
 
 /**
@@ -46,6 +50,17 @@ class SettingsActivity : Activity() {
     private lateinit var modeGroup: RadioGroup
     private lateinit var modePushToTalk: RadioButton
     private lateinit var modeLive: RadioButton
+    private lateinit var visualizerGroup: RadioGroup
+    private lateinit var visualizerDotMatrix: RadioButton
+    private lateinit var visualizerWave: RadioButton
+    private lateinit var visualizerDotColorRow: View
+    private lateinit var visualizerDotColorSwatch: View
+    private lateinit var visualizerDotBackgroundRow: View
+    private lateinit var visualizerDotBackgroundSwatch: View
+    private lateinit var visualizerWaveColorRow: View
+    private lateinit var visualizerWaveColorSwatch: View
+    private lateinit var visualizerWaveBackgroundRow: View
+    private lateinit var visualizerWaveBackgroundSwatch: View
     private lateinit var modelSummary: TextView
     private lateinit var modelDownload: Button
     private lateinit var modelProgress: ProgressBar
@@ -74,6 +89,17 @@ class SettingsActivity : Activity() {
         modeGroup = findViewById(R.id.mode_group)
         modePushToTalk = findViewById(R.id.mode_push_to_talk)
         modeLive = findViewById(R.id.mode_live)
+        visualizerGroup = findViewById(R.id.visualizer_group)
+        visualizerDotMatrix = findViewById(R.id.visualizer_dot_matrix)
+        visualizerWave = findViewById(R.id.visualizer_wave)
+        visualizerDotColorRow = findViewById(R.id.visualizer_dot_color_row)
+        visualizerDotColorSwatch = findViewById(R.id.visualizer_dot_color_swatch)
+        visualizerDotBackgroundRow = findViewById(R.id.visualizer_dot_background_row)
+        visualizerDotBackgroundSwatch = findViewById(R.id.visualizer_dot_background_swatch)
+        visualizerWaveColorRow = findViewById(R.id.visualizer_wave_color_row)
+        visualizerWaveColorSwatch = findViewById(R.id.visualizer_wave_color_swatch)
+        visualizerWaveBackgroundRow = findViewById(R.id.visualizer_wave_background_row)
+        visualizerWaveBackgroundSwatch = findViewById(R.id.visualizer_wave_background_swatch)
         modelSummary = findViewById(R.id.model_summary)
         modelDownload = findViewById(R.id.model_download)
         modelProgress = findViewById(R.id.model_progress)
@@ -99,13 +125,21 @@ class SettingsActivity : Activity() {
 
         // A non-interactive miniature of the real keyboard, so the theme is visible here.
         keyboardPreview.isEnabled = false
-        modePushToTalk.text = modeLabel(
+        modePushToTalk.text = optionLabel(
             getString(R.string.mode_push_to_talk),
             getString(R.string.mode_push_to_talk_summary),
         )
-        modeLive.text = modeLabel(
+        modeLive.text = optionLabel(
             getString(R.string.mode_live),
             getString(R.string.mode_live_summary),
+        )
+        visualizerDotMatrix.text = optionLabel(
+            getString(R.string.visualizer_dot_matrix),
+            getString(R.string.visualizer_dot_matrix_summary),
+        )
+        visualizerWave.text = optionLabel(
+            getString(R.string.visualizer_wave),
+            getString(R.string.visualizer_wave_summary),
         )
 
         keyboardRow.setOnClickListener { onKeyboardRow() }
@@ -128,6 +162,41 @@ class SettingsActivity : Activity() {
             DictationMode.write(this, mode)
             refresh()
         }
+        visualizerGroup.setOnCheckedChangeListener { _, checkedId ->
+            VisualizerPrefs.setStyle(
+                this,
+                if (checkedId == R.id.visualizer_wave) {
+                    VisualizerStyle.WAVE
+                } else {
+                    VisualizerStyle.DOT_MATRIX
+                },
+            )
+            refreshVisualizer()
+        }
+        bindColorRow(
+            visualizerDotColorRow,
+            R.string.visualizer_dot_color,
+            VisualizerStyle.DOT_MATRIX,
+            background = false,
+        )
+        bindColorRow(
+            visualizerDotBackgroundRow,
+            R.string.visualizer_dot_background,
+            VisualizerStyle.DOT_MATRIX,
+            background = true,
+        )
+        bindColorRow(
+            visualizerWaveColorRow,
+            R.string.visualizer_wave_color,
+            VisualizerStyle.WAVE,
+            background = false,
+        )
+        bindColorRow(
+            visualizerWaveBackgroundRow,
+            R.string.visualizer_wave_background,
+            VisualizerStyle.WAVE,
+            background = true,
+        )
 
         val prefs = getSharedPreferences(PapankunciImeService.PREFS, MODE_PRIVATE)
         keepPunctuation.isChecked = prefs.getBoolean(PapankunciImeService.KEY_KEEP_PUNCTUATION, true)
@@ -173,6 +242,7 @@ class SettingsActivity : Activity() {
         permissionRow.isFocusable = !granted
 
         keyboardPreview.holdToTalk = mode == DictationMode.PUSH_TO_TALK
+        refreshVisualizer()
 
         if (!downloading) refreshModel()
     }
@@ -276,7 +346,7 @@ class SettingsActivity : Activity() {
         }
     }
 
-    private fun modeLabel(title: String, summary: String): CharSequence {
+    private fun optionLabel(title: String, summary: String): CharSequence {
         val text = "$title\n$summary"
         val start = title.length + 1
         return SpannableString(text).apply {
@@ -300,6 +370,167 @@ class SettingsActivity : Activity() {
             )
         }
     }
+
+    /** Applies the saved style and colours to the miniature keyboard above this section. */
+    private fun refreshVisualizer() {
+        val style = VisualizerPrefs.style(this)
+        val checked = if (style == VisualizerStyle.WAVE) {
+            R.id.visualizer_wave
+        } else {
+            R.id.visualizer_dot_matrix
+        }
+        if (visualizerGroup.checkedRadioButtonId != checked) visualizerGroup.check(checked)
+        keyboardPreview.visualizerStyle = style
+        keyboardPreview.visualizerColor = VisualizerPrefs.color(this, style)
+        keyboardPreview.visualizerBackground = VisualizerPrefs.background(this, style)
+        updateSwatch(
+            visualizerDotColorSwatch,
+            VisualizerPrefs.color(this, VisualizerStyle.DOT_MATRIX),
+        )
+        updateSwatch(
+            visualizerDotBackgroundSwatch,
+            VisualizerPrefs.background(this, VisualizerStyle.DOT_MATRIX),
+        )
+        updateSwatch(
+            visualizerWaveColorSwatch,
+            VisualizerPrefs.color(this, VisualizerStyle.WAVE),
+        )
+        updateSwatch(
+            visualizerWaveBackgroundSwatch,
+            VisualizerPrefs.background(this, VisualizerStyle.WAVE),
+        )
+    }
+
+    private fun bindColorRow(
+        row: View,
+        titleRes: Int,
+        style: VisualizerStyle,
+        background: Boolean,
+    ) {
+        row.setOnClickListener {
+            val current = if (background) {
+                VisualizerPrefs.background(this, style)
+            } else {
+                VisualizerPrefs.color(this, style)
+            }
+            showColorPicker(getString(titleRes), current) { picked ->
+                if (background) {
+                    VisualizerPrefs.setBackground(this, style, picked)
+                } else {
+                    VisualizerPrefs.setColor(this, style, picked)
+                }
+                refreshVisualizer()
+            }
+        }
+    }
+
+    private fun updateSwatch(view: View, color: Int) {
+        view.background = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(color)
+            setStroke(dp(1), getColor(R.color.control_outline))
+        }
+    }
+
+    /**
+     * A compact palette plus a hex field. Framework-only, so there is no
+     * third-party colour picker and the dialog matches the rest of Settings.
+     */
+    private fun showColorPicker(title: String, current: Int, onPicked: (Int) -> Unit) {
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(24), dp(16), dp(24), dp(4))
+        }
+        val grid = GridLayout(this).apply {
+            columnCount = COLOR_COLUMNS
+            useDefaultMargins = false
+        }
+        val hexField = EditText(this).apply {
+            setText(hexColor(current))
+            hint = getString(R.string.visualizer_color_hex)
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS
+            setSingleLine()
+        }
+        val swatches = mutableListOf<View>()
+        var selected = current
+
+        fun paintSelection() {
+            for (swatch in swatches) {
+                val color = swatch.tag as Int
+                val drawable = swatch.background as? GradientDrawable ?: continue
+                val chosen = color == selected
+                drawable.setStroke(
+                    dp(if (chosen) 3 else 1),
+                    getColor(if (chosen) R.color.brand else R.color.control_outline),
+                )
+            }
+        }
+
+        for (color in COLOR_PALETTE) {
+            val swatch = View(this).apply {
+                tag = color
+                contentDescription = hexColor(color)
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(color)
+                }
+                isClickable = true
+                isFocusable = true
+                setOnClickListener {
+                    selected = color
+                    hexField.setText(hexColor(color))
+                    paintSelection()
+                }
+            }
+            grid.addView(
+                swatch,
+                GridLayout.LayoutParams().apply {
+                    width = dp(40)
+                    height = dp(40)
+                    setMargins(dp(4), dp(4), dp(4), dp(4))
+                },
+            )
+            swatches += swatch
+        }
+        paintSelection()
+
+        content.addView(grid)
+        content.addView(
+            hexField,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ).apply { topMargin = dp(12) },
+        )
+
+        val dialog = AlertDialog.Builder(this)
+            .setTitle(title)
+            .setView(content)
+            .setPositiveButton(android.R.string.ok, null)
+            .setNegativeButton(android.R.string.cancel, null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val parsed = parseHexColor(hexField.text.toString())
+                if (parsed == null) {
+                    toast(getString(R.string.visualizer_color_invalid))
+                } else {
+                    onPicked(parsed)
+                    dialog.dismiss()
+                }
+            }
+        }
+        dialog.show()
+    }
+
+    private fun parseHexColor(value: String): Int? {
+        val raw = value.trim().removePrefix("#")
+        if (raw.length != 6 && raw.length != 8) return null
+        return runCatching { Color.parseColor("#$raw") }.getOrNull()
+    }
+
+    private fun hexColor(color: Int): String =
+        String.format(Locale.US, "#%06X", color and 0xFFFFFF)
 
     /** Rebuilds the personal-word rows. Small lists, so plain views beat a RecyclerView. */
     private fun refreshPersonalWords() {
@@ -390,5 +621,18 @@ class SettingsActivity : Activity() {
 
     companion object {
         private const val REQUEST_MIC = 1001
+        private const val COLOR_COLUMNS = 5
+        private val COLOR_PALETTE = intArrayOf(
+            0xFF202124.toInt(), 0xFF5F6368.toInt(), 0xFFBDC1C6.toInt(), 0xFFF1F3F4.toInt(),
+            0xFFFFFFFF.toInt(),
+            0xFFD93025.toInt(), 0xFFEA4335.toInt(), 0xFFFF6D5B.toInt(), 0xFFE8710A.toInt(),
+            0xFFFBBC04.toInt(),
+            0xFF188038.toInt(), 0xFF34A853.toInt(), 0xFF7CB342.toInt(), 0xFF12B5CB.toInt(),
+            0xFF24C1E0.toInt(),
+            0xFF0B57D0.toInt(), 0xFF1A73E8.toInt(), 0xFF34B7F1.toInt(), 0xFF8AB4F8.toInt(),
+            0xFFA142F4.toInt(),
+            0xFF9334E6.toInt(), 0xFFF538A0.toInt(), 0xFFFF6D9C.toInt(), 0xFF00BFA5.toInt(),
+            0xFF000000.toInt(),
+        )
     }
 }

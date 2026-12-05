@@ -136,6 +136,7 @@ class PapankunciImeService : InputMethodService(), KeyboardView.Listener {
             // The view can be recreated while the service keeps its key state.
             keyboard.shift = shiftOn
             keyboard.capsLock = capsLockOn
+            VisualizerPrefs.applyTo(this, keyboard)
         }
         personalWords = PersonalWords.read(this)
         warmUp(mode)

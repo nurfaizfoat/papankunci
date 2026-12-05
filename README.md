@@ -14,6 +14,8 @@ it shows streaming 320 ms partials while you speak (WER 13.8, ~425 ms word laten
 
 The typing surface follows Gboard's four-row layout with a `?123` symbols page, in a light
 Gboard-style theme. Voice lives in the top bar, so the keyboard stays a familiar keyboard.
+The voice bar can show a dot-matrix hill or a travelling sound wave, and each animation has
+its own foreground and background colour in Settings.
 
 | | |
 |---|---|
@@ -61,6 +63,7 @@ weights and both can stay on the device.
 app/src/main/java/com/nurfaizfoat/papankunci/
   PapankunciImeService.kt  InputMethodService: keys, mic hold/tap, partial/final text
   KeyboardView.kt       hand-drawn Gboard-style keyboard + voice bar + virtual a11y keys
+  Visualizer.kt         voice-bar animation style and per-style colour preferences
   EmojiStore.kt         recently used emoji, newest first, in shared preferences
   PersonalWords.kt      rewrites names the model mishears (heard → written)
   EditorAction.kt       maps the editor's IME action to the Enter key label
