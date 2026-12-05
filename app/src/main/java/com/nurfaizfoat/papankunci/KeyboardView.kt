@@ -25,6 +25,7 @@ import androidx.customview.widget.ExploreByTouchHelper
 import org.xmlpull.v1.XmlPullParser
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.exp
 import kotlin.math.floor
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -192,8 +193,29 @@ class KeyboardView @JvmOverloads constructor(
         strokeCap = Paint.Cap.ROUND
         strokeJoin = Paint.Join.ROUND
     }
+    private val waveFillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+    }
     private val wavePath = Path()
     private val waveEchoPath = Path()
+    private var waveLevel = 0f
+    private var wavePhase = 0f
+    private var waveLastFrameTime = 0L
+
+    private data class WaveComponent(
+        val cycles: Float,
+        val speed: Float,
+        val offset: Float,
+        val weight: Float,
+    )
+
+    /** Four slow, detuned sines make the soft Siri-like silhouette. */
+    private val waveComponents = arrayOf(
+        WaveComponent(cycles = 0.95f, speed = 0.55f, offset = 0.00f, weight = 0.90f),
+        WaveComponent(cycles = 1.60f, speed = 0.90f, offset = 1.70f, weight = 0.85f),
+        WaveComponent(cycles = 2.40f, speed = 0.62f, offset = 3.10f, weight = 0.60f),
+        WaveComponent(cycles = 3.30f, speed = 1.05f, offset = 4.20f, weight = 0.35f),
+    )
     private val pageDotPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop.toFloat()
     private val swipeDistance = 44f * density
@@ -759,9 +781,13 @@ class KeyboardView @JvmOverloads constructor(
     }
 
     /**
-     * A travelling sine wave for the voice bar. Its amplitude and speed rise
-     * with the microphone level, while a slow pulse keeps the line alive during
-     * speech. The wave pinches to the centre at both ends so it fits the key.
+     * A soft, layered voice ribbon in the spirit of the iOS 9 Siri wave.
+     *
+     * Several detuned absolute sine components are summed into a rounded
+     * silhouette that is mirrored above and below the centre line, like Siri's
+     * glowing band.
+     * The amplitude is eased towards the microphone level instead of snapping
+     * to it, and the phase drifts slowly, so the motion stays calm and fluid.
      */
     private fun drawWaveKey(canvas: Canvas) {
         val insetX = 2f * density
@@ -774,59 +800,110 @@ class KeyboardView @JvmOverloads constructor(
         if (width <= 0f || halfHeight <= 0f) return
 
         val centerY = (top + bottom) / 2f
-        val level = inputLevel.coerceIn(0f, 1f)
-        val now = SystemClock.uptimeMillis() / 1000f
-        val idle = halfHeight * 0.18f
-        val live = halfHeight * 0.88f
-        val pulse = if (recording) 0.82f + 0.18f * sin(now * 5.4f) else 1f
-        val amplitude = (idle + (live - idle) * level) * pulse
-        val cycles = 1.3f + 1.8f * level
-        val phase = if (recording) now * (2.4f + 6.2f * level) else 0f
+        val now = SystemClock.uptimeMillis()
+        if (recording) {
+            val delta = if (waveLastFrameTime == 0L) {
+                0f
+            } else {
+                ((now - waveLastFrameTime) / 1000f).coerceIn(0f, 0.1f)
+            }
+            waveLastFrameTime = now
+            // Ease the level so a sudden syllable never jolts the ribbon.
+            val ease = 1f - exp(-delta * 4.5f)
+            waveLevel += (inputLevel - waveLevel) * ease
+            wavePhase += delta * (1.4f + 1.2f * waveLevel)
+        } else {
+            waveLastFrameTime = 0L
+            waveLevel = 0f
+        }
 
-        wavePaint.color = visualizerColor
-        traceWave(wavePath, left, width, centerY, amplitude, cycles, phase)
+        val level = waveLevel.coerceIn(0f, 1f)
+        val breath = if (recording) 1f + 0.02f * sin(wavePhase * 0.8f) else 1f
+        val amplitude = halfHeight * (0.32f + 0.34f * level) * breath
 
-        // Soft glow, then a quieter opposite phase behind the main line.
-        wavePaint.strokeWidth = 7f * density
-        wavePaint.alpha = (40 + 100 * level).roundToInt().coerceIn(0, 140)
-        canvas.drawPath(wavePath, wavePaint)
-
-        traceWave(
+        // A faint echo sits behind the main ribbon for depth.
+        traceWaveRibbon(
             waveEchoPath,
             left,
             width,
             centerY,
-            amplitude * 0.55f,
-            cycles + 0.2f,
-            phase + 1.2f,
+            amplitude * 1.08f,
+            wavePhase + 0.65f,
         )
-        wavePaint.strokeWidth = 1.4f * density
-        wavePaint.alpha = 110
-        canvas.drawPath(waveEchoPath, wavePaint)
+        waveFillPaint.color = visualizerColor
+        waveFillPaint.alpha = 20
+        canvas.drawPath(waveEchoPath, waveFillPaint)
 
-        wavePaint.strokeWidth = 1.9f * density
-        wavePaint.alpha = 255
+        traceWaveRibbon(wavePath, left, width, centerY, amplitude, wavePhase)
+        wavePaint.color = visualizerColor
+
+        // Wide, low-alpha stroke gives the ribbon a soft halo.
+        wavePaint.strokeWidth = 6f * density
+        wavePaint.alpha = 18
+        canvas.drawPath(wavePath, wavePaint)
+
+        waveFillPaint.alpha = 52
+        canvas.drawPath(wavePath, waveFillPaint)
+
+        wavePaint.strokeWidth = 1.15f * density
+        wavePaint.alpha = 150
         canvas.drawPath(wavePath, wavePaint)
     }
 
-    private fun traceWave(
+    /** Sums the weighted absolute components into one soft, tapering hump. */
+    private fun waveShape(u: Float, phase: Float): Float {
+        var total = 0f
+        var weights = 0f
+        for (component in waveComponents) {
+            val angle = u * component.cycles * TWO_PI + component.offset - phase * component.speed
+            total += abs(sin(angle)) * component.weight
+            weights += component.weight
+        }
+        return (total / weights) * sin(PI.toFloat() * u)
+    }
+
+    /**
+     * Builds a closed ribbon: the shape along the top, mirrored back along the
+     * bottom. Quadratics through the midpoints keep it rounded without needing
+     * hundreds of straight segments.
+     */
+    private fun traceWaveRibbon(
         path: Path,
         left: Float,
         width: Float,
         centerY: Float,
         amplitude: Float,
-        cycles: Float,
         phase: Float,
     ) {
         path.rewind()
-        val samples = 56
-        for (index in 0..samples) {
-            val u = index / samples.toFloat()
-            val taper = sin(PI.toFloat() * u)
+        val samples = 64
+        val step = 1f / samples
+
+        var previousX = left
+        var previousY = centerY - waveShape(0f, phase) * amplitude
+        path.moveTo(previousX, previousY)
+        for (index in 1..samples) {
+            val u = index * step
             val x = left + u * width
-            val y = centerY + sin(u * cycles * TWO_PI + phase) * amplitude * taper
-            if (index == 0) path.moveTo(x, y) else path.lineTo(x, y)
+            val y = centerY - waveShape(u, phase) * amplitude
+            path.quadTo(previousX, previousY, (previousX + x) * 0.5f, (previousY + y) * 0.5f)
+            previousX = x
+            previousY = y
         }
+        path.lineTo(previousX, previousY)
+
+        previousX = left + width
+        previousY = centerY + waveShape(1f, phase) * amplitude
+        path.lineTo(previousX, previousY)
+        for (index in samples - 1 downTo 0) {
+            val u = index * step
+            val x = left + u * width
+            val y = centerY + waveShape(u, phase) * amplitude
+            path.quadTo(previousX, previousY, (previousX + x) * 0.5f, (previousY + y) * 0.5f)
+            previousX = x
+            previousY = y
+        }
+        path.close()
     }
 
     /**
