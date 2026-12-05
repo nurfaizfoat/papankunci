@@ -175,7 +175,7 @@ class PapankunciImeService : InputMethodService(), KeyboardView.Listener {
                 }
             }
             KeyboardView.KeyType.SPACE -> connection?.commitText(" ", 1)
-            KeyboardView.KeyType.DEL -> connection?.deleteSurroundingText(1, 0)
+            KeyboardView.KeyType.DEL -> deleteBackward()
             KeyboardView.KeyType.SHIFT -> {
                 shiftOn = !shiftOn
                 keyboard.shift = shiftOn
@@ -244,6 +244,22 @@ class PapankunciImeService : InputMethodService(), KeyboardView.Listener {
     override fun onKeyLongPress(key: KeyboardView.Key) {
         if (key.type != KeyboardView.KeyType.ENTER) return
         currentInputConnection?.commitText("\n", 1)
+    }
+
+    /**
+     * deleteSurroundingText() deliberately ignores the current selection, so a
+     * field with text selected would keep it on Backspace. Replace the selection
+     * with nothing instead, and only fall back to deleting one character when
+     * there is no selection.
+     */
+    private fun deleteBackward() {
+        val connection = currentInputConnection ?: return
+        val selected = connection.getSelectedText(0)
+        if (!selected.isNullOrEmpty()) {
+            connection.commitText("", 1)
+        } else {
+            connection.deleteSurroundingText(1, 0)
+        }
     }
 
     private fun sendEnter() {
