@@ -30,6 +30,7 @@ import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.floor
 import kotlin.math.min
+import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
@@ -1036,7 +1037,11 @@ class KeyboardView @JvmOverloads constructor(
             total += abs(sin(angle)) * component.weight
             weights += component.weight
         }
-        return (total / weights) * sin(PI.toFloat() * u)
+        val body = (total / weights).pow(WAVE_CREST_SHARPEN)
+        // A narrower taper pulls the motion into the centre and makes the
+        // shoulders of the hump fall away more steeply.
+        val taper = sin(PI.toFloat() * u).coerceAtLeast(0f).pow(WAVE_TAPER_POWER)
+        return body * taper
     }
 
     /**
@@ -1608,6 +1613,8 @@ class KeyboardView @JvmOverloads constructor(
         const val MATRIX_INACTIVE_OPACITY = 0.2f
         const val MATRIX_BASELINE_ROWS = 2
         const val WAVE_MAX_AMPLITUDE = 0.92f
+        const val WAVE_TAPER_POWER = 2.8f
+        const val WAVE_CREST_SHARPEN = 1.2f
         const val WAVE_PHASE_BASE = 2.0f
         const val WAVE_PHASE_RANGE = 2.4f
         const val WAVE_DECAY_RATE = 6f
