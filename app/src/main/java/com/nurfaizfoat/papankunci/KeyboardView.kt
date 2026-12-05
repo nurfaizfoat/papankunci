@@ -4,10 +4,12 @@ import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Rect
 import android.graphics.RectF
+import android.graphics.Shader
 import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.os.Bundle
@@ -103,7 +105,17 @@ class KeyboardView @JvmOverloads constructor(
     var recording = false
         set(value) {
             field = value
-            if (!value) inputLevel = 0f
+            if (!value) {
+                inputLevel = 0f
+                // Let the ribbons sink back into the line instead of snapping.
+                if (visualizerStyle == VisualizerStyle.WAVE &&
+                    waveLevels.any { it > 0.01f }
+                ) {
+                    waveSettling = true
+                }
+            } else {
+                waveSettling = false
+            }
             if (::accessibilityHelper.isInitialized) accessibilityHelper.invalidateRoot()
             if (isAttachedToWindow) {
                 announceForAccessibility(
@@ -165,6 +177,7 @@ class KeyboardView @JvmOverloads constructor(
     var visualizerStyle = VisualizerStyle.DOT_MATRIX
         set(value) {
             field = value
+            if (value != VisualizerStyle.WAVE) waveSettling = false
             invalidate()
         }
 
@@ -199,10 +212,15 @@ class KeyboardView @JvmOverloads constructor(
     }
     private val wavePath = Path()
     private var waveLastFrameTime = 0L
+    private var waveSettling = false
     private var waveColorsBase = Int.MIN_VALUE
+    private var waveShadersBase = Int.MIN_VALUE
+    private var waveShadersLeft = 0f
+    private var waveShadersRight = 0f
+    private var waveShadersCenterY = 0f
 
     private data class WaveLayer(
-        val hueShift: Float,
+        val hue: Float,
         val gain: Float,
         val speed: Float,
         val amplitudeScale: Float,
@@ -212,17 +230,20 @@ class KeyboardView @JvmOverloads constructor(
     )
 
     /**
-     * Three similar ribbons stacked on the same centre line. Each has its own
-     * hue and its own response to the microphone: the chosen colour sits on
-     * top, with a cool and a warm echo behind it that reach different heights
-     * and travel at different speeds.
+     * Three similar ribbons stacked on the same centre line. The chosen wave
+     * colour stays on top, with green and red ribbons behind it. Each has its
+     * own response to the microphone, so they reach different heights and
+     * travel at different speeds.
+     *
+     * A NaN hue means "keep the chosen colour's hue".
      */
     private val waveLayers = arrayOf(
-        WaveLayer(0f, 1.6f, 1.00f, 1.00f, 5.0f, 170, 0.0f),
-        WaveLayer(-46f, 1.1f, 0.66f, 0.80f, 3.2f, 120, 1.1f),
-        WaveLayer(46f, 2.2f, 1.42f, 0.60f, 7.2f, 100, 2.3f),
+        WaveLayer(Float.NaN, 1.6f, 1.00f, 1.00f, 5.0f, 170, 0.0f),
+        WaveLayer(125f, 1.1f, 0.66f, 0.80f, 3.2f, 125, 1.1f),
+        WaveLayer(2f, 2.2f, 1.42f, 0.60f, 7.2f, 115, 2.3f),
     )
     private val waveColors = IntArray(waveLayers.size)
+    private val waveShaderCache = arrayOfNulls<LinearGradient>(waveLayers.size)
     private val waveLevels = FloatArray(waveLayers.size)
     private val wavePhases = FloatArray(waveLayers.size)
 
@@ -701,7 +722,9 @@ class KeyboardView @JvmOverloads constructor(
             if (!dotsRect.isEmpty) drawPageDots(canvas)
         }
 
-        if (recording && ValueAnimator.areAnimatorsEnabled()) postInvalidateOnAnimation()
+        if ((recording || waveSettling) && ValueAnimator.areAnimatorsEnabled()) {
+            postInvalidateOnAnimation()
+        }
     }
 
     /** "No recent emoji yet" in the middle of the grid, before anything is used. */
@@ -812,7 +835,7 @@ class KeyboardView @JvmOverloads constructor(
      * silhouette that is mirrored above and below the centre line. Three
      * copies share that silhouette but carry different hues and respond to the
      * microphone at different speeds, so they drift apart and overlap as the
-     * voice rises.
+     * voice rises. Both ends fade out, so the ribbons melt into the panel.
      */
     private fun drawWaveKey(canvas: Canvas) {
         val insetX = 2f * density
@@ -844,24 +867,47 @@ class KeyboardView @JvmOverloads constructor(
                 wavePhases[index] += delta *
                     (WAVE_PHASE_BASE + WAVE_PHASE_RANGE * responsive) * layer.speed
             }
+        } else if (waveSettling) {
+            // Released: let the ribbons sink back to the centre line over a
+            // few hundred milliseconds instead of collapsing instantly.
+            val delta = if (waveLastFrameTime == 0L) {
+                1f / 60f
+            } else {
+                ((now - waveLastFrameTime) / 1000f).coerceIn(0f, 0.1f)
+            }
+            waveLastFrameTime = now
+            var loudest = 0f
+            for (index in waveLayers.indices) {
+                waveLevels[index] *= exp(-delta * WAVE_DECAY_RATE)
+                wavePhases[index] += delta * WAVE_PHASE_BASE * 0.6f * waveLayers[index].speed
+                loudest = maxOf(loudest, waveLevels[index])
+            }
+            if (loudest < 0.012f) {
+                waveLevels.fill(0f)
+                waveSettling = false
+                waveLastFrameTime = 0L
+            }
         } else {
             waveLastFrameTime = 0L
             waveLevels.fill(0f)
         }
 
-        val colors = waveLayerColors()
+        val shaders = waveShaders(left, right, centerY)
         // Draw the accents first and the chosen colour last, so silence is a
         // single flat line in the colour picked in Settings.
         for (index in waveLayers.lastIndex downTo 0) {
             val layer = waveLayers[index]
             val responsive = (waveLevels[index] * layer.gain).coerceIn(0f, 1f)
             val breath = if (listening) {
-                1f + 0.035f * sin(wavePhases[index] * 0.9f + index)
+                1f + 0.045f * sin(wavePhases[index] * 0.9f + index)
             } else {
                 1f
             }
             val amplitude = halfHeight * WAVE_MAX_AMPLITUDE *
                 layer.amplitudeScale * sqrt(responsive) * breath
+            // At silence only the chosen colour should draw the flat line;
+            // the accent ribbons appear as soon as they have any height.
+            if (index != 0 && amplitude < 0.6f) continue
             traceWaveRibbon(
                 wavePath,
                 left,
@@ -871,9 +917,11 @@ class KeyboardView @JvmOverloads constructor(
                 wavePhases[index] + layer.phaseOffset,
             )
 
-            val color = colors[index]
-            wavePaint.color = color
-            waveFillPaint.color = color
+            // The gradient reaches full opacity in the middle and fades to
+            // nothing at both tips.
+            val shader = shaders[index]
+            wavePaint.shader = shader
+            waveFillPaint.shader = shader
 
             // Wide, low-alpha stroke gives this layer a soft halo.
             wavePaint.strokeWidth = 6f * density
@@ -891,29 +939,73 @@ class KeyboardView @JvmOverloads constructor(
 
     /**
      * Recomputes the three layer colours only when the chosen wave colour
-     * changes. Each layer is a hue rotation of that colour, so the stack stays
-     * coherent with any custom palette.
+     * changes. The top layer keeps that colour; the others are fixed green and
+     * red hues borrowing its tone.
      */
     private fun waveLayerColors(): IntArray {
         val base = visualizerColor
         if (base != waveColorsBase) {
             for (index in waveLayers.indices) {
-                waveColors[index] = shiftedColor(base, waveLayers[index].hueShift)
+                waveColors[index] = layerColor(base, waveLayers[index].hue)
             }
             waveColorsBase = base
         }
         return waveColors
     }
 
-    /** Rotates a colour's hue, strengthening neutral colours so they read. */
-    private fun shiftedColor(base: Int, shift: Float): Int {
+    /** Sets a fixed hue while keeping the chosen colour's saturation/value. */
+    private fun layerColor(base: Int, hue: Float): Int {
         val hsv = FloatArray(3)
         Color.colorToHSV(base, hsv)
-        hsv[0] = (hsv[0] + shift + 360f) % 360f
-        hsv[1] = (hsv[1] * 1.05f).coerceAtMost(1f)
-        hsv[2] = (hsv[2] * 1.05f).coerceAtMost(1f)
-        if (hsv[1] < 0.08f) hsv[1] = 0.30f
+        if (!hue.isNaN()) {
+            hsv[0] = (hue + 360f) % 360f
+            // Keep the accents legible even if the chosen colour is muted.
+            hsv[1] = hsv[1].coerceAtLeast(0.55f)
+            hsv[2] = hsv[2].coerceAtLeast(0.75f)
+        }
         return Color.HSVToColor(Color.alpha(base), hsv)
+    }
+
+    /**
+     * Caches a horizontal edge-fade shader per layer. Each shader is the
+     * layer's solid hue at the centre, turning transparent at both tips.
+     */
+    private fun waveShaders(
+        left: Float,
+        right: Float,
+        centerY: Float,
+    ): Array<LinearGradient?> {
+        val base = visualizerColor
+        if (base != waveShadersBase ||
+            left != waveShadersLeft ||
+            right != waveShadersRight ||
+            centerY != waveShadersCenterY
+        ) {
+            val colors = waveLayerColors()
+            for (index in waveLayers.indices) {
+                val color = colors[index]
+                val clear = Color.argb(
+                    0,
+                    Color.red(color),
+                    Color.green(color),
+                    Color.blue(color),
+                )
+                waveShaderCache[index] = LinearGradient(
+                    left,
+                    centerY,
+                    right,
+                    centerY,
+                    intArrayOf(clear, color, color, clear),
+                    floatArrayOf(0f, WAVE_EDGE_FADE, 1f - WAVE_EDGE_FADE, 1f),
+                    Shader.TileMode.CLAMP,
+                )
+            }
+            waveShadersBase = base
+            waveShadersLeft = left
+            waveShadersRight = right
+            waveShadersCenterY = centerY
+        }
+        return waveShaderCache
     }
 
     /** Sums the weighted absolute components into one soft, tapering hump. */
@@ -1496,9 +1588,11 @@ class KeyboardView @JvmOverloads constructor(
         const val TWO_PI = 6.2831855f
         const val MATRIX_INACTIVE_OPACITY = 0.2f
         const val MATRIX_BASELINE_ROWS = 2
-        const val WAVE_MAX_AMPLITUDE = 0.80f
-        const val WAVE_PHASE_BASE = 1.9f
-        const val WAVE_PHASE_RANGE = 2.1f
+        const val WAVE_MAX_AMPLITUDE = 0.92f
+        const val WAVE_PHASE_BASE = 2.0f
+        const val WAVE_PHASE_RANGE = 2.4f
+        const val WAVE_DECAY_RATE = 6f
+        const val WAVE_EDGE_FADE = 0.20f
         const val EMOJI_COLUMNS = 10
         const val EMOJI_GRID_ROWS = 2
         const val EMOJI_PER_PAGE = EMOJI_COLUMNS * EMOJI_GRID_ROWS
