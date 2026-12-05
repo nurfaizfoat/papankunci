@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12+ backup and device-to-device transfer. Cloud backup has a
+     25 MB per-app quota, so the model is left out of it; a device transfer
+     copies it, which saves the new phone a download. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="file" path="models/" />
+    </cloud-backup>
+</data-extraction-rules>
