@@ -4,10 +4,12 @@ import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Rect
 import android.graphics.RectF
+import android.graphics.Shader
 import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.os.Bundle
@@ -202,6 +204,12 @@ class KeyboardView @JvmOverloads constructor(
     private var waveLevel = 0f
     private var wavePhase = 0f
     private var waveLastFrameTime = 0L
+    private var waveShader: Shader? = null
+    private var waveShaderBase = 0
+    private var waveShaderAccent = 0
+    private var waveShaderLeft = 0f
+    private var waveShaderRight = 0f
+    private var waveShaderCenterY = 0f
 
     private data class WaveComponent(
         val cycles: Float,
@@ -812,16 +820,22 @@ class KeyboardView @JvmOverloads constructor(
             // Ease the level so a sudden syllable never jolts the ribbon.
             val ease = 1f - exp(-delta * 4.5f)
             waveLevel += (inputLevel - waveLevel) * ease
-            wavePhase += delta * (1.4f + 1.2f * waveLevel)
+            val responsive = (waveLevel * WAVE_SENSITIVITY).coerceIn(0f, 1f)
+            wavePhase += delta * (1.4f + 1.2f * responsive)
         } else {
             waveLastFrameTime = 0L
             waveLevel = 0f
         }
 
-        val level = waveLevel.coerceIn(0f, 1f)
+        val level = (waveLevel * WAVE_SENSITIVITY).coerceIn(0f, 1f)
         val breath = if (recording) 1f + 0.02f * sin(wavePhase * 0.8f) else 1f
         // Silence is a flat line; the ribbon only rises once there is audio.
         val amplitude = halfHeight * 0.66f * sqrt(level) * breath
+
+        // Two hues: the chosen colour drifts into a derived accent across the bar.
+        val gradient = waveGradient(left, right, centerY)
+        wavePaint.shader = gradient
+        waveFillPaint.shader = gradient
 
         // A faint echo sits behind the main ribbon for depth.
         traceWaveRibbon(
@@ -832,12 +846,10 @@ class KeyboardView @JvmOverloads constructor(
             amplitude * 1.08f,
             wavePhase + 0.65f,
         )
-        waveFillPaint.color = visualizerColor
         waveFillPaint.alpha = 20
         canvas.drawPath(waveEchoPath, waveFillPaint)
 
         traceWaveRibbon(wavePath, left, width, centerY, amplitude, wavePhase)
-        wavePaint.color = visualizerColor
 
         // Wide, low-alpha stroke gives the ribbon a soft halo.
         wavePaint.strokeWidth = 6f * density
@@ -850,6 +862,54 @@ class KeyboardView @JvmOverloads constructor(
         wavePaint.strokeWidth = 1.15f * density
         wavePaint.alpha = 150
         canvas.drawPath(wavePath, wavePaint)
+    }
+
+    /**
+     * Caches a horizontal two-tone gradient across the voice bar. The second
+     * hue is rotated from the chosen wave colour, so any custom palette still
+     * gets a coherent companion colour.
+     */
+    private fun waveGradient(left: Float, right: Float, centerY: Float): Shader {
+        val base = visualizerColor
+        val accent = waveAccentColor(base)
+        waveShader?.let { cached ->
+            if (base == waveShaderBase &&
+                accent == waveShaderAccent &&
+                left == waveShaderLeft &&
+                right == waveShaderRight &&
+                centerY == waveShaderCenterY
+            ) {
+                return cached
+            }
+        }
+        val built = LinearGradient(
+            left,
+            centerY,
+            right,
+            centerY,
+            intArrayOf(base, base, accent, accent),
+            floatArrayOf(0f, 0.38f, 0.72f, 1f),
+            Shader.TileMode.CLAMP,
+        )
+        waveShader = built
+        waveShaderBase = base
+        waveShaderAccent = accent
+        waveShaderLeft = left
+        waveShaderRight = right
+        waveShaderCenterY = centerY
+        return built
+    }
+
+    /** Rotates the chosen wave colour into a second, slightly brighter hue. */
+    private fun waveAccentColor(base: Int): Int {
+        val hsv = FloatArray(3)
+        Color.colorToHSV(base, hsv)
+        hsv[0] = (hsv[0] + WAVE_HUE_SHIFT) % 360f
+        hsv[1] = (hsv[1] * 1.05f).coerceAtMost(1f)
+        hsv[2] = (hsv[2] * 1.06f).coerceAtMost(1f)
+        // A neutral choice still deserves a visible second hue.
+        if (hsv[1] < 0.08f) hsv[1] = 0.28f
+        return Color.HSVToColor(Color.alpha(base), hsv)
     }
 
     /** Sums the weighted absolute components into one soft, tapering hump. */
@@ -1432,6 +1492,8 @@ class KeyboardView @JvmOverloads constructor(
         const val TWO_PI = 6.2831855f
         const val MATRIX_INACTIVE_OPACITY = 0.2f
         const val MATRIX_BASELINE_ROWS = 2
+        const val WAVE_SENSITIVITY = 1.5f
+        const val WAVE_HUE_SHIFT = 48f
         const val EMOJI_COLUMNS = 10
         const val EMOJI_GRID_ROWS = 2
         const val EMOJI_PER_PAGE = EMOJI_COLUMNS * EMOJI_GRID_ROWS
