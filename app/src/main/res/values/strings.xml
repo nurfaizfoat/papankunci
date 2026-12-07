@@ -83,6 +83,8 @@
     <string name="key_symbols">symbols and numbers</string>
     <string name="key_letters">letters</string>
     <string name="key_emoji">emoji</string>
+    <string name="key_with_alternates">%1$s, long press for %2$s</string>
+    <string name="a11y_type_symbol">Type %1$s</string>
     <string name="emoji_cat_recents">recent emoji</string>
     <string name="emoji_cat_smileys">smileys and faces</string>
     <string name="emoji_cat_people">people and hands</string>

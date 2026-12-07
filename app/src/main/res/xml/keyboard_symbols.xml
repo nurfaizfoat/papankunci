@@ -1,5 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Gboard-style symbols page. The page key returns to the letters. -->
+<!-- Gboard-style symbols page. The page key returns to the letters.
+
+     A key with an `alternates` list reveals those characters in a strip when it
+     is held. The first alternate is selected on open, so a hold-and-release
+     types it; sliding left or right picks another. This keeps common symbols
+     such as underscore, equals, brackets and pipes one long press away without
+     adding another page. -->
 <keyboard>
     <row>
         <key type="letter" label="1" />
@@ -14,33 +20,33 @@
         <key type="letter" label="0" />
     </row>
     <row>
-        <key type="letter" label="\@" />
-        <key type="letter" label="#" />
-        <key type="letter" label="$" />
-        <key type="letter" label="%" />
-        <key type="letter" label="&amp;" />
-        <key type="letter" label="*" />
-        <key type="letter" label="(" />
-        <key type="letter" label=")" />
-        <key type="letter" label="-" />
-        <key type="letter" label="+" />
+        <key type="letter" label="\@" alternates="© ® ™" />
+        <key type="letter" label="#" alternates="~ ^ `" />
+        <key type="letter" label="$" alternates="€ £ ¥ ¢ ₹ ₩" />
+        <key type="letter" label="%" alternates="‰ ° ≈ ≠ ≤ ≥" />
+        <key type="letter" label="&amp;" alternates="§ ¶ ∆ ✓" />
+        <key type="letter" label="*" alternates="× ÷ √ π ∞" />
+        <key type="letter" label="(" alternates="[ {" />
+        <key type="letter" label=")" alternates="] }" />
+        <key type="letter" label="-" alternates="_ – —" />
+        <key type="letter" label="+" alternates="= &lt; &gt; ±" />
     </row>
     <row>
         <key type="page" label="ABC" page="letters" width="1.4" />
-        <key type="letter" label="&quot;" />
-        <key type="letter" label="'" />
+        <key type="letter" label="&quot;" alternates="“ ” « »" />
+        <key type="letter" label="'" alternates="‘ ’" />
         <key type="letter" label=":" />
         <key type="letter" label=";" />
-        <key type="letter" label="!" />
-        <key type="letter" label="\?" />
-        <key type="letter" label="/" />
+        <key type="letter" label="!" alternates="¡" />
+        <key type="letter" label="\?" alternates="¿" />
+        <key type="letter" label="/" alternates="\\ |" />
         <key type="del" icon="backspace" width="1.4" />
     </row>
     <row>
         <key type="page" label="ABC" page="letters" width="1.4" />
         <key type="letter" label="," width="0.9" />
         <key type="space" width="3.6" />
-        <key type="letter" label="." width="0.9" />
+        <key type="letter" label="." width="0.9" alternates="… •" />
         <key type="enter" icon="enter" width="1.4" />
     </row>
 </keyboard>

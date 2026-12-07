@@ -116,6 +116,12 @@ scripts/
   nine categories, with a **recents** tab first, category tabs along the bottom, and
   swipe-with-dots paging inside a category. Emoji you type are remembered (newest first)
   and appear on the recents tab without a swipe.
+- Symbol keys with a small dot reveal more characters on a long press. Hold and release to
+  type the first one, or slide to choose another: `-` → `_ – —`, `+` → `= < > ±`,
+  `(`/`)` → `[ {` / `] }`, `/` → `\ |`, `#` → ``~ ^ ` ``, `$` → `€ £ ¥ ¢ ₹ ₩`,
+  `%` → `‰ ° ≈ ≠ ≤ ≥`, `*` → `× ÷ √ π ∞`, `&` → `§ ¶ ∆ ✓`, `@` → `© ® ™`,
+  `"`/`'` → curly quotes, `!`/`?` → `¡`/`¿`, and `.` → `… •`.
+  TalkBack exposes each alternate as an action on the key.
 - `TextPolicy` drops the model's punctuation when the setting is off.
 
 ## Next steps

@@ -62,6 +62,8 @@ class KeyboardView @JvmOverloads constructor(
         val page: Page? = null,
         /** Target emoji category id, set on TAB keys. */
         val category: String? = null,
+        /** Extra characters offered by a long press, e.g. "_" on the minus key. */
+        val alternates: List<String> = emptyList(),
     )
 
     /** One tab of the emoji page: an id, the tab's glyph and its emoji. */
@@ -327,12 +329,23 @@ class KeyboardView @JvmOverloads constructor(
         var acted: Boolean = false,
         /** True once this press has flipped an emoji page, so the lift types nothing. */
         var paged: Boolean = false,
+        /** Pending long-press that opens this key's alternate-character popup. */
+        var altRunnable: Runnable? = null,
+    )
+
+    /** A row of alternate characters shown above a key that is being held. */
+    private class AltPopup(
+        val pointerId: Int,
+        val key: Key,
+        val keyRect: RectF,
+        var selected: Int = 0,
     )
 
     private val presses = HashMap<Int, PointerPress>()
     private var previewPointer = -1
     private var previewKey: Key? = null
     private var previewRect: RectF? = null
+    private var altPopup: AltPopup? = null
 
     /** The voice bar stays held even if the finger slides off it. */
     private var holdingMic = false
@@ -420,6 +433,16 @@ class KeyboardView @JvmOverloads constructor(
                 val entry = keyRects.getOrNull(virtualViewId) ?: return
                 val key = entry.second
                 node.contentDescription = keyDescription(key)
+                // TalkBack cannot hold and slide, so expose each hidden symbol
+                // as its own action in the node's local context menu.
+                key.alternates.forEachIndexed { index, alternate ->
+                    node.addAction(
+                        AccessibilityNodeInfoCompat.AccessibilityActionCompat(
+                            ALT_ACTION_BASE + index,
+                            context.getString(R.string.a11y_type_symbol, alternate),
+                        ),
+                    )
+                }
                 if (key.type == KeyType.SHIFT) {
                     node.isCheckable = true
                     node.isChecked = shift || capsLock
@@ -436,6 +459,14 @@ class KeyboardView @JvmOverloads constructor(
                 action: Int,
                 arguments: Bundle?,
             ): Boolean {
+                if (action in ALT_ACTION_BASE until ALT_ACTION_BASE + ALT_ACTION_LIMIT) {
+                    val key = keyRects.getOrNull(virtualViewId)?.second ?: return false
+                    val alternate = key.alternates.getOrNull(action - ALT_ACTION_BASE)
+                        ?: return false
+                    performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                    listener?.onKey(key.copy(label = alternate, alternates = emptyList()))
+                    return true
+                }
                 if (action != AccessibilityNodeInfoCompat.ACTION_CLICK) return false
                 performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
 
@@ -500,7 +531,19 @@ class KeyboardView @JvmOverloads constructor(
             "enter" -> R.drawable.ic_enter
             else -> 0
         }
-        return Key(type, label, icon, weight, type != KeyType.LETTER && type != KeyType.SPACER, targetPage)
+        val alternates = parser.getAttributeValue(null, "alternates")
+            ?.split(' ', '\t', '\n')
+            ?.filter { it.isNotEmpty() }
+            .orEmpty()
+        return Key(
+            type,
+            label,
+            icon,
+            weight,
+            type != KeyType.LETTER && type != KeyType.SPACER,
+            targetPage,
+            alternates = alternates,
+        )
     }
 
     private fun iconFor(resId: Int): Drawable? = icons.getOrPut(resId) {
@@ -720,6 +763,7 @@ class KeyboardView @JvmOverloads constructor(
             drawKey(canvas, rect, key, key in highlighted, text)
         }
         previewKey?.let { key -> previewRect?.let { rect -> drawPreview(canvas, rect, key) } }
+        drawAltPopup(canvas)
 
         if (page == Page.EMOJI) {
             if (emojiItems.isEmpty()) drawEmojiEmpty(canvas)
@@ -1297,6 +1341,18 @@ class KeyboardView @JvmOverloads constructor(
                 canvas.drawText(label, centerX, baseline, labelPaint)
             }
         }
+
+        // A tiny dot marks the keys that reveal more symbols on a long press.
+        if (key.alternates.isNotEmpty()) {
+            dotPaint.color = if (isPressed) accentColor else mutedColor
+            dotPaint.alpha = if (isPressed) 190 else 95
+            canvas.drawCircle(
+                right - 5.5f * density,
+                bottom - 5.5f * density,
+                1.6f * density,
+                dotPaint,
+            )
+        }
     }
 
     /** A Gboard-style magnified label above the pressed letter. */
@@ -1318,6 +1374,93 @@ class KeyboardView @JvmOverloads constructor(
         labelPaint.color = labelColor
         val baseline = (top + bottom) / 2f - (labelPaint.descent() + labelPaint.ascent()) / 2f
         canvas.drawText(label, left + bubbleWidth / 2f, baseline, labelPaint)
+    }
+
+    /**
+     * A Gboard-style strip of alternate symbols above the held key. The first
+     * alternate is selected when the strip opens, so holding and releasing a
+     * key types it; sliding left or right picks another one.
+     */
+    private fun drawAltPopup(canvas: Canvas) {
+        val popup = altPopup ?: return
+        val labels = popup.key.alternates
+        if (labels.isEmpty()) return
+        val (panel, cells) = altPopupGeometry(popup.keyRect, labels.size)
+        val cellRadius = radius * 0.7f
+
+        previewPaint.color = keyBg
+        canvas.drawRoundRect(panel, radius, radius, previewPaint)
+        previewBorderPaint.color = borderColor
+        canvas.drawRoundRect(panel, radius, radius, previewBorderPaint)
+
+        cells.forEachIndexed { index, cell ->
+            val selected = index == popup.selected
+            if (selected) {
+                previewPaint.color = activeBg
+                canvas.drawRoundRect(cell, cellRadius, cellRadius, previewPaint)
+                previewBorderPaint.color = accentColor
+                canvas.drawRoundRect(cell, cellRadius, cellRadius, previewBorderPaint)
+            }
+            val label = labels[index]
+            labelPaint.textSize = cell.height() * 0.42f
+            labelPaint.color = if (selected) accentColor else labelColor
+            val baseline = cell.centerY() -
+                (labelPaint.descent() + labelPaint.ascent()) / 2f
+            canvas.drawText(label, cell.centerX(), baseline, labelPaint)
+        }
+    }
+
+    /** Panel and per-character cells for [count] alternates above [keyRect]. */
+    private fun altPopupGeometry(keyRect: RectF, count: Int): Pair<RectF, List<RectF>> {
+        val cellHeight = keyRect.height() * 1.15f
+        val innerGap = 2f * density
+        val maxPanelWidth = (width - 2 * padding).coerceAtLeast(1f)
+        val cellWidth = min(
+            keyRect.width() * 1.15f,
+            (maxPanelWidth - 2 * padding - (count - 1) * innerGap) / count,
+        ).coerceAtLeast(1f)
+        val stripWidth = cellWidth * count + (count - 1) * innerGap
+        val panelHeight = cellHeight + 2 * padding
+        val keyCenter = keyRect.centerX()
+
+        // Keep the first alternate on the key so a hold-and-release types it.
+        // The rest of the strip grows toward whichever side has room, which
+        // keeps every character reachable on keys near an edge.
+        val canGrowRight = keyCenter + stripWidth - cellWidth / 2f <= width - padding
+        val canGrowLeft = keyCenter - stripWidth + cellWidth / 2f >= padding
+        val growRight = when {
+            canGrowRight && canGrowLeft -> keyCenter <= width / 2f
+            else -> canGrowRight
+        }
+        val direction = if (growRight) 1f else -1f
+
+        // Prefer the space above the key; drop below it only when the strip
+        // would leave the top of the keyboard.
+        var top = keyRect.top - gap - panelHeight
+        if (top < padding) top = keyRect.bottom + gap
+
+        val cells = List(count) { index ->
+            val cellLeft = keyCenter - cellWidth / 2f +
+                direction * index * (cellWidth + innerGap)
+            RectF(cellLeft, top + padding, cellLeft + cellWidth, top + padding + cellHeight)
+        }
+        val stripLeft = cells.minOf { it.left }
+        val stripRight = cells.maxOf { it.right }
+        // Only an extremely wide strip can still overflow; nudge it back inside.
+        val shift = when {
+            stripLeft < padding -> padding - stripLeft
+            stripRight > width - padding -> width - padding - stripRight
+            else -> 0f
+        }
+        val panel = RectF(
+            stripLeft + shift - padding,
+            top,
+            stripRight + shift + padding,
+            top + panelHeight,
+        )
+        return panel to cells.map {
+            RectF(it.left + shift, it.top, it.right + shift, it.bottom)
+        }
     }
 
     private fun keyDescription(key: Key): String = when (key.type) {
@@ -1344,7 +1487,15 @@ class KeyboardView @JvmOverloads constructor(
         )
         KeyType.TAB -> context.getString(categoryLabelRes(key.category))
         KeyType.MIC -> context.getString(if (recording) R.string.mic_stop else R.string.mic_start)
-        KeyType.LETTER -> key.label
+        KeyType.LETTER -> if (key.alternates.isEmpty()) {
+            key.label
+        } else {
+            context.getString(
+                R.string.key_with_alternates,
+                key.label,
+                key.alternates.joinToString(", "),
+            )
+        }
         KeyType.SPACER -> ""
     }
 
@@ -1356,7 +1507,9 @@ class KeyboardView @JvmOverloads constructor(
             rebuildEmojiPage()
         }
         page = target
+        presses.values.forEach { cancelAltPress(it) }
         presses.clear()
+        altPopup = null
         previewPointer = -1
         clearPreview()
         layoutKeys(width, height)
@@ -1376,7 +1529,41 @@ class KeyboardView @JvmOverloads constructor(
         previewRect = null
     }
 
-    /** Acts on the key as the finger lands, so a letter never waits for the lift. */
+    /** Opens the alternate strip once a key with alternates has been held. */
+    private fun openAltPopup(pointerId: Int) {
+        val press = presses[pointerId] ?: return
+        val key = press.key ?: return
+        val rect = press.rect ?: return
+        if (key.alternates.isEmpty() || press.dragged || altPopup != null) return
+        press.longPressed = true
+        clearPreview()
+        performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+        altPopup = AltPopup(pointerId, key, rect)
+        invalidate()
+    }
+
+    private fun cancelAltPress(press: PointerPress) {
+        press.altRunnable?.let { handler.removeCallbacks(it) }
+        press.altRunnable = null
+    }
+
+    /** Maps the finger's x position onto one of the strip's cells. */
+    private fun updateAltSelection(x: Float) {
+        val popup = altPopup ?: return
+        val count = popup.key.alternates.size
+        if (count == 0) return
+        val (_, cells) = altPopupGeometry(popup.keyRect, count)
+        val index = cells.indexOfFirst { x >= it.left && x <= it.right }
+            .takeIf { it >= 0 }
+            ?: cells.indices.minByOrNull { abs(cells[it].centerX() - x) }
+            ?: 0
+        if (index != popup.selected) {
+            popup.selected = index
+            performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+            invalidate()
+        }
+    }
+
     /** Acts on a key as the finger lands; returns false when the key acts on release instead. */
     private fun actOnPress(key: Key): Boolean = when (key.type) {
         // These wait for the lift so a thumb grazing them does nothing.
@@ -1392,7 +1579,8 @@ class KeyboardView @JvmOverloads constructor(
             true
         }
         // Emoji wait for the lift, so dragging across the grid pages it instead of typing.
-        else -> if (isEmojiKey(key)) {
+        // Keys with alternates also wait, so holding one can open its symbol strip.
+        else -> if (isEmojiKey(key) || key.alternates.isNotEmpty()) {
             false
         } else {
             listener?.onKey(key)
@@ -1414,6 +1602,10 @@ class KeyboardView @JvmOverloads constructor(
         stopDeleteRepeat()
         handler.removeCallbacks(enterLongPress)
         handler.removeCallbacks(shiftLongPress)
+        presses.values.forEach { cancelAltPress(it) }
+        presses.clear()
+        altPopup = null
+        clearPreview()
         super.onDetachedFromWindow()
     }
 
@@ -1454,6 +1646,12 @@ class KeyboardView @JvmOverloads constructor(
                             handler.postDelayed(shiftLongPress, SHIFT_LONG_PRESS_MS)
                         else -> Unit
                     }
+                    if (key.alternates.isNotEmpty()) {
+                        val pointerId = event.getPointerId(index)
+                        val runnable = Runnable { openAltPopup(pointerId) }
+                        press.altRunnable = runnable
+                        handler.postDelayed(runnable, ALT_LONG_PRESS_MS)
+                    }
                 }
                 invalidate()
                 // Consume even a gap hit, otherwise the rest of the gesture is lost.
@@ -1466,11 +1664,21 @@ class KeyboardView @JvmOverloads constructor(
                     val x = event.getX(index)
                     val y = event.getY(index)
 
+                    // While the alternate strip is open, horizontal movement
+                    // chooses a character instead of dragging the keyboard.
+                    if (altPopup?.pointerId == pointerId) {
+                        updateAltSelection(x)
+                        continue
+                    }
+
                     if (!press.dragged) {
                         val dx = x - press.originX
                         val dy = y - press.originY
                         if (abs(dx) > touchSlop || abs(dy) > touchSlop) {
                             press.dragged = true
+                            // A deliberate slide is not a long press; only keep
+                            // waiting once the strip is actually open.
+                            cancelAltPress(press)
                             if (previewPointer == pointerId) clearPreview()
                             invalidate()
                         }
@@ -1518,6 +1726,20 @@ class KeyboardView @JvmOverloads constructor(
                 }
                 val press = presses.remove(pointerId)
                 if (previewPointer == pointerId) clearPreview()
+                press?.let { cancelAltPress(it) }
+                val popup = altPopup
+                if (popup != null && popup.pointerId == pointerId) {
+                    altPopup = null
+                    val alternate = popup.key.alternates.getOrNull(popup.selected)
+                    if (alternate != null) {
+                        performClick()
+                        listener?.onKey(
+                            popup.key.copy(label = alternate, alternates = emptyList()),
+                        )
+                    }
+                    invalidate()
+                    return true
+                }
                 val key = press?.key
                 if (press != null && key != null) {
                     val tapped = hitEntry(event.getX(index), event.getY(index))?.second == key
@@ -1558,7 +1780,9 @@ class KeyboardView @JvmOverloads constructor(
                 val wasHoldingMic = holdingMic
                 holdingMic = false
                 micPointer = -1
+                presses.values.forEach { cancelAltPress(it) }
                 presses.clear()
+                altPopup = null
                 invalidate()
                 if (wasHoldingMic) listener?.onKeyUp(MIC_KEY)
                 return true
@@ -1608,6 +1832,11 @@ class KeyboardView @JvmOverloads constructor(
         const val DELETE_REPEAT_MS = 55L
         const val ENTER_LONG_PRESS_MS = 400L
         const val SHIFT_LONG_PRESS_MS = 400L
+        const val ALT_LONG_PRESS_MS = 350L
+
+        /** Base id for the per-alternate accessibility actions on one key. */
+        const val ALT_ACTION_BASE = 0x0100_0100
+        const val ALT_ACTION_LIMIT = 16
         const val MATRIX_ROWS = 6
         const val TWO_PI = 6.2831855f
         const val MATRIX_INACTIVE_OPACITY = 0.2f
