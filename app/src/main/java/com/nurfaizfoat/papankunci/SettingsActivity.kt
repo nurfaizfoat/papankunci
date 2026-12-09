@@ -53,6 +53,7 @@ class SettingsActivity : Activity() {
     private lateinit var visualizerGroup: RadioGroup
     private lateinit var visualizerDotMatrix: RadioButton
     private lateinit var visualizerWave: RadioButton
+    private lateinit var visualizerGlow: RadioButton
     private lateinit var visualizerDotColorRow: View
     private lateinit var visualizerDotColorSwatch: View
     private lateinit var visualizerDotBackgroundRow: View
@@ -61,6 +62,14 @@ class SettingsActivity : Activity() {
     private lateinit var visualizerWaveColorSwatch: View
     private lateinit var visualizerWaveBackgroundRow: View
     private lateinit var visualizerWaveBackgroundSwatch: View
+    private lateinit var visualizerGlowColorRows: List<View>
+    private lateinit var visualizerGlowColorSwatches: List<View>
+    private lateinit var visualizerGlowBackgroundRow: View
+    private lateinit var visualizerGlowBackgroundSwatch: View
+    private lateinit var visualizerDotColors: View
+    private lateinit var visualizerWaveColors: View
+    private lateinit var visualizerGlowColors: View
+    private lateinit var visualizerColorsHelp: TextView
     private lateinit var modelSummary: TextView
     private lateinit var modelDownload: Button
     private lateinit var modelProgress: ProgressBar
@@ -69,6 +78,12 @@ class SettingsActivity : Activity() {
     private lateinit var keyboardPreview: KeyboardView
     private lateinit var personalWordsList: LinearLayout
     private lateinit var personalWordsAddRow: View
+    private lateinit var aiAutoPolishRow: View
+    private lateinit var aiAutoPolish: Switch
+    private lateinit var aiApiKeyRow: View
+    private lateinit var aiApiKeySummary: TextView
+    private lateinit var aiWritingStyleRow: View
+    private lateinit var aiWritingStyleSummary: TextView
 
     private var mode = DictationMode.PUSH_TO_TALK
     private var downloading = false
@@ -92,6 +107,7 @@ class SettingsActivity : Activity() {
         visualizerGroup = findViewById(R.id.visualizer_group)
         visualizerDotMatrix = findViewById(R.id.visualizer_dot_matrix)
         visualizerWave = findViewById(R.id.visualizer_wave)
+        visualizerGlow = findViewById(R.id.visualizer_glow)
         visualizerDotColorRow = findViewById(R.id.visualizer_dot_color_row)
         visualizerDotColorSwatch = findViewById(R.id.visualizer_dot_color_swatch)
         visualizerDotBackgroundRow = findViewById(R.id.visualizer_dot_background_row)
@@ -100,6 +116,24 @@ class SettingsActivity : Activity() {
         visualizerWaveColorSwatch = findViewById(R.id.visualizer_wave_color_swatch)
         visualizerWaveBackgroundRow = findViewById(R.id.visualizer_wave_background_row)
         visualizerWaveBackgroundSwatch = findViewById(R.id.visualizer_wave_background_swatch)
+        visualizerGlowColorRows = listOf(
+            findViewById(R.id.visualizer_glow_color_0),
+            findViewById(R.id.visualizer_glow_color_1),
+            findViewById(R.id.visualizer_glow_color_2),
+            findViewById(R.id.visualizer_glow_color_3),
+        )
+        visualizerGlowColorSwatches = listOf(
+            findViewById(R.id.visualizer_glow_color_swatch_0),
+            findViewById(R.id.visualizer_glow_color_swatch_1),
+            findViewById(R.id.visualizer_glow_color_swatch_2),
+            findViewById(R.id.visualizer_glow_color_swatch_3),
+        )
+        visualizerGlowBackgroundRow = findViewById(R.id.visualizer_glow_background_row)
+        visualizerGlowBackgroundSwatch = findViewById(R.id.visualizer_glow_background_swatch)
+        visualizerDotColors = findViewById(R.id.visualizer_dot_colors)
+        visualizerWaveColors = findViewById(R.id.visualizer_wave_colors)
+        visualizerGlowColors = findViewById(R.id.visualizer_glow_colors)
+        visualizerColorsHelp = findViewById(R.id.visualizer_colors_help)
         modelSummary = findViewById(R.id.model_summary)
         modelDownload = findViewById(R.id.model_download)
         modelProgress = findViewById(R.id.model_progress)
@@ -108,6 +142,12 @@ class SettingsActivity : Activity() {
         keyboardPreview = findViewById(R.id.keyboard_preview)
         personalWordsList = findViewById(R.id.personal_words_list)
         personalWordsAddRow = findViewById(R.id.personal_words_add_row)
+        aiAutoPolishRow = findViewById(R.id.ai_auto_polish_row)
+        aiAutoPolish = findViewById(R.id.ai_auto_polish)
+        aiApiKeyRow = findViewById(R.id.ai_api_key_row)
+        aiApiKeySummary = findViewById(R.id.ai_api_key_summary)
+        aiWritingStyleRow = findViewById(R.id.ai_writing_style_row)
+        aiWritingStyleSummary = findViewById(R.id.ai_writing_style_summary)
 
         val appIcon = findViewById<View>(R.id.app_icon)
         appIcon.clipToOutline = true
@@ -141,6 +181,10 @@ class SettingsActivity : Activity() {
             getString(R.string.visualizer_wave),
             getString(R.string.visualizer_wave_summary),
         )
+        visualizerGlow.text = optionLabel(
+            getString(R.string.visualizer_glow),
+            getString(R.string.visualizer_glow_summary),
+        )
 
         keyboardRow.setOnClickListener { onKeyboardRow() }
         permissionRow.setOnClickListener {
@@ -153,6 +197,9 @@ class SettingsActivity : Activity() {
         modelDownload.setOnClickListener { downloadModel() }
         punctuationRow.setOnClickListener { keepPunctuation.toggle() }
         personalWordsAddRow.setOnClickListener { showAddWord() }
+        aiAutoPolishRow.setOnClickListener { aiAutoPolish.toggle() }
+        aiApiKeyRow.setOnClickListener { showApiKeyDialog() }
+        aiWritingStyleRow.setOnClickListener { showWritingStyleDialog() }
         modeGroup.setOnCheckedChangeListener { _, checkedId ->
             mode = if (checkedId == R.id.mode_push_to_talk) {
                 DictationMode.PUSH_TO_TALK
@@ -165,10 +212,10 @@ class SettingsActivity : Activity() {
         visualizerGroup.setOnCheckedChangeListener { _, checkedId ->
             VisualizerPrefs.setStyle(
                 this,
-                if (checkedId == R.id.visualizer_wave) {
-                    VisualizerStyle.WAVE
-                } else {
-                    VisualizerStyle.DOT_MATRIX
+                when (checkedId) {
+                    R.id.visualizer_wave -> VisualizerStyle.WAVE
+                    R.id.visualizer_glow -> VisualizerStyle.GLOW
+                    else -> VisualizerStyle.DOT_MATRIX
                 },
             )
             refreshVisualizer()
@@ -197,6 +244,15 @@ class SettingsActivity : Activity() {
             VisualizerStyle.WAVE,
             background = true,
         )
+        for (index in visualizerGlowColorRows.indices) {
+            bindGlowColorRow(visualizerGlowColorRows[index], index)
+        }
+        bindColorRow(
+            visualizerGlowBackgroundRow,
+            R.string.visualizer_glow_background,
+            VisualizerStyle.GLOW,
+            background = true,
+        )
 
         val prefs = getSharedPreferences(PapankunciImeService.PREFS, MODE_PRIVATE)
         keepPunctuation.isChecked = prefs.getBoolean(PapankunciImeService.KEY_KEEP_PUNCTUATION, true)
@@ -212,6 +268,7 @@ class SettingsActivity : Activity() {
         if (modeGroup.checkedRadioButtonId != checked) modeGroup.check(checked)
         refresh()
         refreshPersonalWords()
+        refreshAi()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -374,10 +431,10 @@ class SettingsActivity : Activity() {
     /** Applies the saved style and colours to the miniature keyboard above this section. */
     private fun refreshVisualizer() {
         val style = VisualizerPrefs.style(this)
-        val checked = if (style == VisualizerStyle.WAVE) {
-            R.id.visualizer_wave
-        } else {
-            R.id.visualizer_dot_matrix
+        val checked = when (style) {
+            VisualizerStyle.WAVE -> R.id.visualizer_wave
+            VisualizerStyle.GLOW -> R.id.visualizer_glow
+            VisualizerStyle.DOT_MATRIX -> R.id.visualizer_dot_matrix
         }
         if (visualizerGroup.checkedRadioButtonId != checked) visualizerGroup.check(checked)
         keyboardPreview.visualizerStyle = style
@@ -399,6 +456,55 @@ class SettingsActivity : Activity() {
             visualizerWaveBackgroundSwatch,
             VisualizerPrefs.background(this, VisualizerStyle.WAVE),
         )
+        updateSwatch(
+            visualizerGlowBackgroundSwatch,
+            VisualizerPrefs.background(this, VisualizerStyle.GLOW),
+        )
+        val glowColours = VisualizerPrefs.glowColours(this)
+        for (index in visualizerGlowColorSwatches.indices) {
+            updateSwatch(visualizerGlowColorSwatches[index], glowColours[index])
+        }
+        keyboardPreview.visualizerPalette =
+            if (style == VisualizerStyle.GLOW) glowColours else IntArray(0)
+        showColorsFor(style)
+    }
+
+    /**
+     * The colour rows follow the selected animation, so the section never lists
+     * options the preview is not using. A new group fades in so the change is
+     * noticeable without the list jumping.
+     */
+    private fun showColorsFor(style: VisualizerStyle) {
+        val groups = arrayOf(
+            VisualizerStyle.DOT_MATRIX to visualizerDotColors,
+            VisualizerStyle.WAVE to visualizerWaveColors,
+            VisualizerStyle.GLOW to visualizerGlowColors,
+        )
+        for ((groupStyle, group) in groups) {
+            val show = groupStyle == style
+            val wasShown = group.visibility == View.VISIBLE
+            group.visibility = if (show) View.VISIBLE else View.GONE
+            if (show && !wasShown) {
+                group.animate().cancel()
+                group.alpha = 0f
+                group.animate().alpha(1f).setDuration(140L).start()
+            } else {
+                group.animate().cancel()
+                group.alpha = 1f
+            }
+        }
+        val label = getString(
+            when (style) {
+                VisualizerStyle.DOT_MATRIX -> R.string.visualizer_dot_matrix
+                VisualizerStyle.WAVE -> R.string.visualizer_wave
+                VisualizerStyle.GLOW -> R.string.visualizer_glow
+            },
+        )
+        visualizerColorsHelp.text = if (style == VisualizerStyle.GLOW) {
+            getString(R.string.visualizer_colors_help_glow)
+        } else {
+            getString(R.string.visualizer_colors_help, label)
+        }
     }
 
     private fun bindColorRow(
@@ -419,6 +525,17 @@ class SettingsActivity : Activity() {
                 } else {
                     VisualizerPrefs.setColor(this, style, picked)
                 }
+                refreshVisualizer()
+            }
+        }
+    }
+
+    /** One of the glow's four blend colours; the sweep runs through them in order. */
+    private fun bindGlowColorRow(row: View, index: Int) {
+        row.setOnClickListener {
+            val colours = VisualizerPrefs.glowColours(this)
+            showColorPicker(getString(R.string.visualizer_color_number, index + 1), colours[index]) {
+                VisualizerPrefs.setGlowColour(this, index, it)
                 refreshVisualizer()
             }
         }
@@ -611,6 +728,124 @@ class SettingsActivity : Activity() {
             }
         }
         dialog.show()
+    }
+
+    /** Keeps the AI rows in step with the saved key, style and switch. */
+    private fun refreshAi() {
+        aiAutoPolish.setOnCheckedChangeListener(null)
+        aiAutoPolish.isChecked = AiPrefs.autoPolish(this)
+        aiAutoPolish.setOnCheckedChangeListener { _, checked ->
+            AiPrefs.setAutoPolish(this, checked)
+            if (checked && !AiPrefs.hasKey(this)) showApiKeyDialog()
+        }
+        val key = AiPrefs.apiKey(this)
+        aiApiKeySummary.text = if (key.isEmpty()) {
+            getString(R.string.ai_api_key_summary_missing)
+        } else {
+            getString(R.string.ai_api_key_summary_saved, AiPrefs.mask(key))
+        }
+        val style = AiPrefs.style(this)
+        aiWritingStyleSummary.text = getString(
+            R.string.ai_writing_style_summary,
+            getString(style.labelRes),
+            styleSummary(style),
+        )
+    }
+
+    private fun styleSummary(style: WritingStyle): String = getString(
+        when (style) {
+            WritingStyle.NATURAL -> R.string.ai_style_natural_summary
+            WritingStyle.FORMAL -> R.string.ai_style_formal_summary
+            WritingStyle.CASUAL -> R.string.ai_style_casual_summary
+        },
+    )
+
+    /** The key dialog from the design: stored on device, never shown in full. */
+    private fun showApiKeyDialog() {
+        val existing = AiPrefs.apiKey(this)
+        val field = EditText(this).apply {
+            setText(existing)
+            hint = getString(R.string.ai_api_key_hint)
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            setSingleLine()
+        }
+        val help = TextView(this).apply {
+            text = getString(R.string.ai_api_key_help)
+            setTextColor(getColor(R.color.text_muted))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+        }
+        val note = TextView(this).apply {
+            text = getString(R.string.ai_api_key_note)
+            setTextColor(getColor(R.color.text_muted))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            setPadding(0, dp(8), 0, 0)
+        }
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(24), dp(8), dp(24), 0)
+            addView(help)
+            addView(
+                field,
+                LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                ).apply { topMargin = dp(12) },
+            )
+            addView(note)
+        }
+        val dialog = AlertDialog.Builder(this)
+            .setTitle(R.string.ai_api_key_dialog_title)
+            .setView(content)
+            .setPositiveButton(R.string.ai_api_key_save, null)
+            .setNegativeButton(android.R.string.cancel, null)
+            .setNeutralButton(R.string.ai_api_key_remove, null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val key = field.text.toString().trim()
+                if (key.isEmpty()) {
+                    toast(getString(R.string.ai_api_key_invalid))
+                } else {
+                    AiPrefs.setApiKey(this, key)
+                    dialog.dismiss()
+                }
+            }
+            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).apply {
+                isEnabled = existing.isNotEmpty()
+                setOnClickListener {
+                    AiPrefs.setApiKey(this@SettingsActivity, "")
+                    // Auto-polish has nothing to run on without a key.
+                    AiPrefs.setAutoPolish(this@SettingsActivity, false)
+                    dialog.dismiss()
+                }
+            }
+        }
+        dialog.setOnDismissListener {
+            // Turning the switch on without saving a key leaves it off.
+            if (!AiPrefs.hasKey(this) && aiAutoPolish.isChecked) {
+                aiAutoPolish.setOnCheckedChangeListener(null)
+                aiAutoPolish.isChecked = false
+                AiPrefs.setAutoPolish(this, false)
+            }
+            refreshAi()
+        }
+        dialog.show()
+    }
+
+    private fun showWritingStyleDialog() {
+        val styles = WritingStyle.entries
+        val labels = styles.map { style ->
+            optionLabel(getString(style.labelRes), styleSummary(style))
+        }.toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle(R.string.ai_style_dialog_title)
+            .setSingleChoiceItems(labels, styles.indexOf(AiPrefs.style(this))) { dialog, which ->
+                AiPrefs.setStyle(this, styles[which])
+                dialog.dismiss()
+                refreshAi()
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
     }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).roundToInt()

@@ -5,6 +5,9 @@ entirely on the device. Speech goes through **Scicom Tiny Malaysian STT**
 (Zipformer transducer, Apache-2.0) via `sherpa-onnx` — no cloud, no API key, no audio
 leaving the phone.
 
+An optional AI correction can polish the text after dictation: it sends only the
+text (never audio) to OpenAI, and only when you add your own API key in Settings.
+
 The name is *papan* (board) + *kunci* (key), after the Malay **papan kekunci** — a keyboard.
 A board of keys for the words you speak.
 
@@ -14,10 +17,12 @@ it shows streaming 320 ms partials while you speak (WER 13.8, ~425 ms word laten
 
 The typing surface follows Gboard's four-row layout with a `?123` symbols page, in a light
 Gboard-style theme. Voice lives in the top bar, so the keyboard stays a familiar keyboard.
-The voice bar can show a dot-matrix hill or a travelling sound wave, and each animation has
-its own foreground and background colour in Settings.
 The voice bar can show a dot-matrix hill, a travelling sound wave, or a pulsing inner
 glow, and each animation has its own foreground and background colour in Settings.
+
+With an OpenAI key saved, a ✦ key on the voice bar polishes the line you are writing,
+and auto-polish can clean up each dictation as soon as it lands. The polished sentence
+is offered first: Apply replaces the original, × keeps it.
 
 | | |
 |---|---|
@@ -78,13 +83,14 @@ app/src/main/java/com/nurfaizfoat/papankunci/
   Visualizer.kt         voice-bar animation style (dot matrix, wave, glow) and colours
   EmojiStore.kt         recently used emoji, newest first, in shared preferences
   PersonalWords.kt      rewrites names the model mishears (heard → written)
+  AiCorrection.kt       optional OpenAI polish, its key/style preferences and errors
   EditorAction.kt       maps the editor's IME action to the Enter key label
   StreamingAsr.kt       sherpa-onnx streaming transducer wrapper
   OfflineAsr.kt         sherpa-onnx whole-clip (v6) transducer wrapper
   Models.kt             model variants and the push-to-talk/live setting
   ModelStore.kt         finds or downloads the ONNX files into filesDir
-  SettingsActivity.kt   keyboard status/switch, mic permission, mode, model, punctuation
-  TextPolicy.kt         punctuation handling for recognizer output
+  SettingsActivity.kt   keyboard status/switch, mic permission, mode, model, punctuation, AI
+  TextPolicy.kt         punctuation and insertion-context shaping for recognizer output
 scripts/
   android-env.sh        JDK 21 + Android SDK environment
   install.sh            build + adb install + enable steps
@@ -127,11 +133,23 @@ scripts/
   `%` → `‰ ° ≈ ≠ ≤ ≥`, `*` → `× ÷ √ π ∞`, `&` → `§ ¶ ∆ ✓`, `@` → `© ® ™`,
   `"`/`'` → curly quotes, `!`/`?` → `¡`/`¿`, and `.` → `… •`.
   TalkBack exposes each alternate as an action on the key.
-- `TextPolicy` drops the model's punctuation when the setting is off.
+- `TextPolicy` drops the model's punctuation when the setting is off, adapts the
+  insertion to the text before the cursor (leading space, sentence case, quote
+  and bracket awareness), and strips a lone trailing period in search/URL fields.
+- AI correction is opt-in: Settings → AI correction holds the auto-polish switch,
+  the OpenAI API key and the writing style (Natural/Formal/Casual). The key is
+  kept in its own `papankunci_secrets` preferences file, excluded from backup and
+  device transfer, and is only ever sent to `api.openai.com` in the HTTPS request
+  the user asks for. Requests use `gpt-4o-mini`, cap the input at 2,000 characters
+  and run off the main thread; a cancelled request's late answer is dropped.
+- A polish result never overwrites your words by itself: it appears as a
+  suggestion with Apply / × on the voice bar, and Apply only replaces the original
+  span when it is still right before the cursor.
 
 ## Next steps
 
 - [x] Push-to-talk mode using the non-streaming v6 weights (WER 9.6)
+- [x] Optional AI correction with a suggested rewrite after dictation
 - [ ] Endpoint detection so long live dictation commits sentence by sentence
 - [x] Haptic feedback, key preview and key-repeat on backspace
 - [x] Symbols page

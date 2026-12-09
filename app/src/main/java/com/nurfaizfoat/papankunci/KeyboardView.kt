@@ -22,6 +22,8 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.text.TextPaint
+import android.text.TextUtils
 import android.util.AttributeSet
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
@@ -55,6 +57,9 @@ class KeyboardView @JvmOverloads constructor(
 ) : View(context, attrs) {
 
     enum class KeyType { LETTER, SPACE, DEL, SHIFT, ENTER, PAGE, TAB, SPACER, MIC }
+
+    /** What the AI strip above the keys is showing. */
+    enum class AiState { IDLE, POLISHING, SUGGESTION }
 
     /** The three pages a PAGE key can switch to. */
     enum class Page { LETTERS, SYMBOLS, EMOJI }
@@ -91,6 +96,18 @@ class KeyboardView @JvmOverloads constructor(
 
         /** Accessibility click: toggles dictation without needing a hold. */
         fun onMicClick() {}
+
+        /** The ✦ button on the voice bar was tapped. */
+        fun onAiPolish() {}
+
+        /** Cancel was tapped while a polish request was running. */
+        fun onAiCancel() {}
+
+        /** Apply was tapped on a polished suggestion. */
+        fun onAiApply() {}
+
+        /** The polished suggestion was dismissed. */
+        fun onAiDismiss() {}
     }
 
     var listener: Listener? = null
@@ -161,6 +178,33 @@ class KeyboardView @JvmOverloads constructor(
         set(value) {
             field = value
             if (::accessibilityHelper.isInitialized) accessibilityHelper.invalidateRoot()
+            invalidate()
+        }
+
+    /** What the AI strip is showing: idle, a running polish, or its suggestion. */
+    var aiState = AiState.IDLE
+        set(value) {
+            field = value
+            relayout()
+            if (::accessibilityHelper.isInitialized) accessibilityHelper.invalidateRoot()
+            if (isAttachedToWindow && value == AiState.POLISHING) {
+                announceForAccessibility(context.getString(R.string.ai_polishing))
+            }
+            invalidate()
+        }
+
+    /** The polished sentence shown in the suggestion card. */
+    var aiSuggestion = ""
+        set(value) {
+            field = value
+            invalidate()
+        }
+
+    /** Whether an API key is saved, which shows the ✦ button on the voice bar. */
+    var aiAvailable = false
+        set(value) {
+            field = value
+            relayout()
             invalidate()
         }
 
@@ -362,6 +406,8 @@ class KeyboardView @JvmOverloads constructor(
     private val hintPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
     }
+    /** A TextPaint copy for TextUtils.ellipsize, which refuses a plain Paint. */
+    private val ellipsisPaint = TextPaint()
 
     private val icons = mutableMapOf<Int, Drawable?>()
     private val handler = Handler(Looper.getMainLooper())
@@ -427,6 +473,13 @@ class KeyboardView @JvmOverloads constructor(
     private val matrixKeyRect = RectF()
     private val talkButtonRect = RectF()
     private val talkButtonHitRect = RectF()
+    private val aiButtonRect = RectF()
+    private val aiButtonHitRect = RectF()
+    private val suggestionRect = RectF()
+    private val applyButtonRect = RectF()
+    private val applyButtonHitRect = RectF()
+    private val dismissButtonRect = RectF()
+    private val dismissButtonHitRect = RectF()
 
     private val deleteRepeat = object : Runnable {
         override fun run() {
@@ -469,6 +522,9 @@ class KeyboardView @JvmOverloads constructor(
         rebuildEmojiPage()
         accessibilityHelper = object : ExploreByTouchHelper(this) {
             override fun getVirtualViewAt(x: Float, y: Float): Int {
+                if (aiButtonHitRect.contains(x, y)) return AI_ID
+                if (applyButtonHitRect.contains(x, y)) return APPLY_ID
+                if (dismissButtonHitRect.contains(x, y)) return DISMISS_ID
                 if (talkButtonHitRect.contains(x, y)) return MIC_ID
                 val index = keyRects.indexOfFirst { (rect, key) ->
                     key.type != KeyType.SPACER && rect.contains(x, y)
@@ -480,7 +536,10 @@ class KeyboardView @JvmOverloads constructor(
                 keyRects.forEachIndexed { index, (_, key) ->
                     if (key.type != KeyType.SPACER) virtualViewIds.add(index)
                 }
-                virtualViewIds.add(MIC_ID)
+                if (!aiButtonRect.isEmpty) virtualViewIds.add(AI_ID)
+                if (!applyButtonRect.isEmpty) virtualViewIds.add(APPLY_ID)
+                if (!dismissButtonRect.isEmpty) virtualViewIds.add(DISMISS_ID)
+                if (!talkButtonRect.isEmpty) virtualViewIds.add(MIC_ID)
             }
 
             override fun onPopulateNodeForVirtualView(
@@ -495,9 +554,28 @@ class KeyboardView @JvmOverloads constructor(
 
                 if (virtualViewId == MIC_ID) {
                     node.contentDescription = context.getString(
-                        if (recording) R.string.mic_stop else R.string.mic_start,
+                        when {
+                            aiState == AiState.POLISHING -> R.string.ai_cancel
+                            recording -> R.string.mic_stop
+                            else -> R.string.mic_start
+                        },
                     )
                     node.setBoundsInParent(Rect().also { talkButtonHitRect.round(it) })
+                    return
+                }
+                if (virtualViewId == AI_ID) {
+                    node.contentDescription = context.getString(R.string.ai_polish_action)
+                    node.setBoundsInParent(Rect().also { aiButtonHitRect.round(it) })
+                    return
+                }
+                if (virtualViewId == APPLY_ID) {
+                    node.contentDescription = context.getString(R.string.ai_apply)
+                    node.setBoundsInParent(Rect().also { applyButtonHitRect.round(it) })
+                    return
+                }
+                if (virtualViewId == DISMISS_ID) {
+                    node.contentDescription = context.getString(R.string.ai_dismiss_action)
+                    node.setBoundsInParent(Rect().also { dismissButtonHitRect.round(it) })
                     return
                 }
 
@@ -541,8 +619,25 @@ class KeyboardView @JvmOverloads constructor(
                 if (action != AccessibilityNodeInfoCompat.ACTION_CLICK) return false
                 performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
 
+                when (virtualViewId) {
+                    AI_ID -> {
+                        listener?.onAiPolish()
+                        accessibilityHelper.invalidateRoot()
+                        return true
+                    }
+                    APPLY_ID -> {
+                        listener?.onAiApply()
+                        accessibilityHelper.invalidateRoot()
+                        return true
+                    }
+                    DISMISS_ID -> {
+                        listener?.onAiDismiss()
+                        accessibilityHelper.invalidateRoot()
+                        return true
+                    }
+                }
                 if (virtualViewId == MIC_ID) {
-                    listener?.onMicClick()
+                    if (aiState == AiState.POLISHING) listener?.onAiCancel() else listener?.onMicClick()
                     accessibilityHelper.invalidateRoot()
                     return true
                 }
@@ -769,19 +864,64 @@ class KeyboardView @JvmOverloads constructor(
         val barBottom = rowTop - voiceGapY
         val barLeft = padding
         val barRight = width - padding
-        val buttonWidth = hintPaint.measureText(
-            context.getString(R.string.keyboard_hint_hold),
-        ) + 32f * density
         val voiceGap = 8f * density
-        val buttonLeft = (barRight - buttonWidth).coerceAtLeast(barLeft + 1f)
-        talkButtonRect.set(buttonLeft, barTop, barRight, barBottom)
-        talkButtonHitRect.set(
-            buttonLeft,
-            0f,
-            barRight,
-            maxOf(toolbarHeight, 48f * density),
-        )
-        matrixKeyRect.set(barLeft, barTop, (buttonLeft - voiceGap).coerceAtLeast(barLeft + 1f), barBottom)
+        val smallGap = 4f * density
+        val hitTop = 0f
+        val hitBottom = maxOf(toolbarHeight, 48f * density)
+        matrixKeyRect.set(barLeft, barTop, barRight, barBottom)
+        talkButtonRect.setEmpty()
+        aiButtonRect.setEmpty()
+        suggestionRect.setEmpty()
+        applyButtonRect.setEmpty()
+        dismissButtonRect.setEmpty()
+        when (aiState) {
+            // The suggestion takes the strip: card on the left, then Apply and ×.
+            AiState.SUGGESTION -> {
+                val dismissWidth = (barBottom - barTop).coerceAtMost((barRight - barLeft) / 4f)
+                val applyWidth = hintPaint.measureText(context.getString(R.string.ai_apply)) +
+                    32f * density
+                dismissButtonRect.set(barRight - dismissWidth, barTop, barRight, barBottom)
+                applyButtonRect.set(
+                    dismissButtonRect.left - smallGap - applyWidth, barTop,
+                    dismissButtonRect.left - smallGap, barBottom,
+                )
+                suggestionRect.set(barLeft, barTop, applyButtonRect.left - smallGap, barBottom)
+            }
+            // Polishing takes the strip, and the talk key becomes Cancel.
+            AiState.POLISHING -> {
+                val buttonWidth = hintPaint.measureText(context.getString(R.string.ai_cancel)) +
+                    32f * density
+                val buttonLeft = (barRight - buttonWidth).coerceAtLeast(barLeft + 1f)
+                talkButtonRect.set(buttonLeft, barTop, barRight, barBottom)
+                matrixKeyRect.set(
+                    barLeft, barTop,
+                    (buttonLeft - voiceGap).coerceAtLeast(barLeft + 1f), barBottom,
+                )
+            }
+            AiState.IDLE -> {
+                val buttonWidth = hintPaint.measureText(
+                    context.getString(
+                        if (holdToTalk) R.string.keyboard_hint_hold else R.string.keyboard_hint_tap,
+                    ),
+                ) + 32f * density
+                val buttonLeft = (barRight - buttonWidth).coerceAtLeast(barLeft + 1f)
+                talkButtonRect.set(buttonLeft, barTop, barRight, barBottom)
+                if (aiAvailable) {
+                    aiButtonRect.set(
+                        (buttonLeft - voiceGap - voiceKeyHeight).coerceAtLeast(barLeft + 1f),
+                        barTop,
+                        buttonLeft - voiceGap,
+                        barBottom,
+                    )
+                }
+                val matrixRight = (if (aiAvailable) aiButtonRect.left else buttonLeft) - voiceGap
+                matrixKeyRect.set(barLeft, barTop, matrixRight.coerceAtLeast(barLeft + 1f), barBottom)
+            }
+        }
+        talkButtonHitRect.set(talkButtonRect.left, hitTop, talkButtonRect.right, hitBottom)
+        aiButtonHitRect.set(aiButtonRect.left, hitTop, aiButtonRect.right, hitBottom)
+        applyButtonHitRect.set(applyButtonRect.left, hitTop, applyButtonRect.right, hitBottom)
+        dismissButtonHitRect.set(dismissButtonRect.left, hitTop, dismissButtonRect.right, hitBottom)
 
         val contentTop = toolbarHeight + padding
         val showDots = page == Page.EMOJI && emojiPageCount > 1
@@ -886,8 +1026,16 @@ class KeyboardView @JvmOverloads constructor(
     }
 
     private fun drawToolbar(canvas: Canvas) {
-        // Two keys share the strip: a read-only visualizer on the left, and a
-        // hug-content talk button on the right.
+        when (aiState) {
+            AiState.SUGGESTION -> drawAiSuggestion(canvas)
+            AiState.POLISHING -> drawAiPolishing(canvas)
+            AiState.IDLE -> drawIdleToolbar(canvas)
+        }
+    }
+
+    private fun drawIdleToolbar(canvas: Canvas) {
+        // Two or three keys share the strip: a read-only visualizer on the
+        // left, an optional ✦ polish key, and a hug-content talk button.
         val active = holdingMic || recording
 
         toolbarPaint.color = visualizerBackground
@@ -897,6 +1045,7 @@ class KeyboardView @JvmOverloads constructor(
             canvas.drawRoundRect(matrixKeyRect, radius, radius, borderPaint)
         }
 
+        if (!aiButtonRect.isEmpty) drawAiButton(canvas)
 
         toolbarPaint.color = if (active) activeBg else toolbarBg
         canvas.drawRoundRect(talkButtonRect, radius, radius, toolbarPaint)
@@ -918,6 +1067,99 @@ class KeyboardView @JvmOverloads constructor(
             VisualizerStyle.WAVE -> drawWaveKey(canvas)
             VisualizerStyle.GLOW -> drawGlowKey(canvas)
         }
+    }
+
+    /** The ✦ key that polishes the text before the cursor on demand. */
+    private fun drawAiButton(canvas: Canvas) {
+        toolbarPaint.color = toolbarBg
+        canvas.drawRoundRect(aiButtonRect, radius, radius, toolbarPaint)
+        borderPaint.color = borderColor
+        canvas.drawRoundRect(aiButtonRect, radius, radius, borderPaint)
+        hintPaint.textSize = toolbarHeight * 0.40f
+        hintPaint.textAlign = Paint.Align.CENTER
+        hintPaint.color = accentColor
+        val baseline = aiButtonRect.centerY() -
+            (hintPaint.descent() + hintPaint.ascent()) / 2f
+        canvas.drawText(context.getString(R.string.ai_mark), aiButtonRect.centerX(), baseline, hintPaint)
+    }
+
+    /** A running polish: a light bar with the request name and a Cancel key. */
+    private fun drawAiPolishing(canvas: Canvas) {
+        toolbarPaint.color = context.getColor(R.color.ai_bar)
+        canvas.drawRoundRect(matrixKeyRect, radius, radius, toolbarPaint)
+
+        toolbarPaint.color = toolbarBg
+        canvas.drawRoundRect(talkButtonRect, radius, radius, toolbarPaint)
+        borderPaint.color = borderColor
+        canvas.drawRoundRect(talkButtonRect, radius, radius, borderPaint)
+
+        hintPaint.textSize = toolbarHeight * 0.30f
+        hintPaint.textAlign = Paint.Align.LEFT
+        hintPaint.color = accentColor
+        val paddingX = 10f * density
+        ellipsisPaint.set(hintPaint)
+        val shown = TextUtils.ellipsize(
+            context.getString(R.string.ai_polishing),
+            ellipsisPaint,
+            (matrixKeyRect.width() - 2f * paddingX).coerceAtLeast(1f),
+            TextUtils.TruncateAt.END,
+        ).toString()
+        val baseline = matrixKeyRect.centerY() -
+            (hintPaint.descent() + hintPaint.ascent()) / 2f
+        canvas.drawText(shown, matrixKeyRect.left + paddingX, baseline, hintPaint)
+
+        drawButtonLabel(canvas, talkButtonRect, context.getString(R.string.ai_cancel), mutedColor)
+    }
+
+    /** The polished sentence with Apply and dismiss keys. */
+    private fun drawAiSuggestion(canvas: Canvas) {
+        toolbarPaint.color = toolbarBg
+        canvas.drawRoundRect(suggestionRect, radius, radius, toolbarPaint)
+        borderPaint.color = borderColor
+        canvas.drawRoundRect(suggestionRect, radius, radius, borderPaint)
+
+        toolbarPaint.color = accentColor
+        canvas.drawRoundRect(applyButtonRect, radius, radius, toolbarPaint)
+
+        toolbarPaint.color = context.getColor(R.color.surface_3)
+        canvas.drawRoundRect(dismissButtonRect, radius, radius, toolbarPaint)
+
+        hintPaint.textSize = toolbarHeight * 0.28f
+        hintPaint.textAlign = Paint.Align.LEFT
+        hintPaint.color = labelColor
+        val paddingX = 9f * density
+        ellipsisPaint.set(hintPaint)
+        val shown = TextUtils.ellipsize(
+            context.getString(R.string.ai_suggestion, aiSuggestion),
+            ellipsisPaint,
+            (suggestionRect.width() - 2f * paddingX).coerceAtLeast(1f),
+            TextUtils.TruncateAt.END,
+        ).toString()
+        val baseline = suggestionRect.centerY() -
+            (hintPaint.descent() + hintPaint.ascent()) / 2f
+        canvas.drawText(shown, suggestionRect.left + paddingX, baseline, hintPaint)
+
+        drawButtonLabel(canvas, applyButtonRect, context.getString(R.string.ai_apply), onAccentColor)
+
+        hintPaint.textSize = toolbarHeight * 0.44f
+        hintPaint.textAlign = Paint.Align.CENTER
+        hintPaint.color = mutedColor
+        val dismissBaseline = dismissButtonRect.centerY() -
+            (hintPaint.descent() + hintPaint.ascent()) / 2f
+        canvas.drawText(
+            context.getString(R.string.ai_dismiss),
+            dismissButtonRect.centerX(),
+            dismissBaseline,
+            hintPaint,
+        )
+    }
+
+    private fun drawButtonLabel(canvas: Canvas, rect: RectF, label: String, color: Int) {
+        hintPaint.textSize = toolbarHeight * 0.30f
+        hintPaint.textAlign = Paint.Align.CENTER
+        hintPaint.color = color
+        val baseline = rect.centerY() - (hintPaint.descent() + hintPaint.ascent()) / 2f
+        canvas.drawText(label, rect.centerX(), baseline, hintPaint)
     }
 
     /** A restrained border that belongs to whatever background colour was chosen. */
@@ -2014,6 +2256,32 @@ class KeyboardView @JvmOverloads constructor(
                 val index = event.actionIndex
                 val x = event.getX(index)
                 val y = event.getY(index)
+                // The AI strip owns the whole bar while a suggestion is shown.
+                if (aiState == AiState.SUGGESTION) {
+                    when {
+                        applyButtonHitRect.contains(x, y) -> {
+                            performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                            listener?.onAiApply()
+                        }
+                        dismissButtonHitRect.contains(x, y) -> {
+                            performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                            listener?.onAiDismiss()
+                        }
+                    }
+                    return true
+                }
+                if (aiState == AiState.POLISHING) {
+                    if (talkButtonHitRect.contains(x, y)) {
+                        performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                        listener?.onAiCancel()
+                    }
+                    return true
+                }
+                if (aiButtonHitRect.contains(x, y)) {
+                    performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                    listener?.onAiPolish()
+                    return true
+                }
                 if (micPointer < 0 && talkButtonHitRect.contains(x, y)) {
                     micPointer = event.getPointerId(index)
                     performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
@@ -2185,6 +2453,10 @@ class KeyboardView @JvmOverloads constructor(
         return super.onTouchEvent(event)
     }
 
+    private fun relayout() {
+        if (width > 0 && height > 0) layoutKeys(width, height)
+    }
+
     private fun hitEntry(x: Float, y: Float): Pair<RectF, Key>? =
         keyRects.firstOrNull { (rect, key) ->
             key.type != KeyType.SPACER && rect.contains(x, y)
@@ -2222,6 +2494,9 @@ class KeyboardView @JvmOverloads constructor(
 
     private companion object {
         const val MIC_ID = 10_000
+        const val AI_ID = 10_001
+        const val APPLY_ID = 10_002
+        const val DISMISS_ID = 10_003
         const val DELETE_INITIAL_MS = 400L
         const val DELETE_REPEAT_MS = 55L
         const val ENTER_LONG_PRESS_MS = 400L

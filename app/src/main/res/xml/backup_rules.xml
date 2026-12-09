@@ -1,7 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Android 11 and below read this file. Personal words, emoji history and the
      chosen voice are small enough to back up; the ~52 MB of ONNX weights are
-     not, and they can be downloaded again. -->
+     not, and they can be downloaded again. The OpenAI key is a secret and never
+     leaves the device through backup. -->
 <full-backup-content>
     <exclude domain="file" path="models/" />
+    <exclude domain="sharedpref" path="papankunci_secrets.xml" />
 </full-backup-content>

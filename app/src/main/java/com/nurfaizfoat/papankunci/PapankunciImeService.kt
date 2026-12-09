@@ -14,6 +14,7 @@ import android.media.AudioRecord
 import android.media.MediaRecorder
 import android.os.Handler
 import android.os.Looper
+import android.text.InputType
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.LayoutInflater
@@ -68,6 +69,12 @@ class PapankunciImeService : InputMethodService(), KeyboardView.Listener {
     /** Personal-word rewrites, reloaded whenever an input view starts. */
     @Volatile
     private var personalWords: List<PersonalWord> = emptyList()
+
+    /** Bumped per polish request; stale answers are dropped like dictation posts. */
+    private var aiSession = 0
+    private var aiState = KeyboardView.AiState.IDLE
+    private var aiOriginal = ""
+    private var aiSuggestion = ""
 
     override fun onCreateInputView(): View {
         // Match Gboard's IME window: full-screen with a transparent top and the
@@ -147,6 +154,9 @@ class PapankunciImeService : InputMethodService(), KeyboardView.Listener {
             // The view can be recreated while the service keeps its key state.
             keyboard.shift = shiftOn
             keyboard.capsLock = capsLockOn
+            keyboard.aiAvailable = AiPrefs.hasKey(this)
+            keyboard.aiSuggestion = aiSuggestion
+            keyboard.aiState = aiState
             VisualizerPrefs.applyTo(this, keyboard)
         }
         personalWords = PersonalWords.read(this)
@@ -155,12 +165,14 @@ class PapankunciImeService : InputMethodService(), KeyboardView.Listener {
 
     override fun onFinishInput() {
         cancelDictation()
+        cancelAi()
         super.onFinishInput()
     }
 
     override fun onWindowHidden() {
         super.onWindowHidden()
         cancelDictation()
+        cancelAi()
     }
 
     override fun onWindowShown() {
@@ -475,10 +487,15 @@ class PapankunciImeService : InputMethodService(), KeyboardView.Listener {
         if (recording) return
         val record = openRecorder() ?: return
         val keepPunctuation = keepPunctuation()
+        val beforeCursor = currentInputConnection?.getTextBeforeCursor(CONTEXT_CHARS, 0)
+            ?.toString().orEmpty()
+        val stripTrailingPeriod = shouldStripTrailingPeriod(currentInputEditorInfo)
         recording = true
         if (::keyboard.isInitialized) keyboard.recording = true
         toast(getString(R.string.listening))
-        Thread { runLiveLoop(record, recognizer, keepPunctuation, mySession) }.start()
+        Thread {
+            runLiveLoop(record, recognizer, keepPunctuation, beforeCursor, stripTrailingPeriod, mySession)
+        }.start()
     }
 
     /** Reads the microphone and pushes partials to the composing text. */
@@ -486,6 +503,8 @@ class PapankunciImeService : InputMethodService(), KeyboardView.Listener {
         record: AudioRecord,
         recognizer: StreamingAsr,
         keepPunctuation: Boolean,
+        beforeCursor: String,
+        stripTrailingPeriod: Boolean,
         mySession: Int,
     ) {
         var stream: OnlineStream? = null
@@ -504,7 +523,9 @@ class PapankunciImeService : InputMethodService(), KeyboardView.Listener {
                 val partial = TextPolicy.finalize(recognizer.text(stream), keepPunctuation)
                 if (partial != lastPartial) {
                     lastPartial = partial
-                    mainHandler.post { if (mySession == session) showPartial(partial) }
+                    mainHandler.post {
+                        if (mySession == session) showPartial(partial, beforeCursor, stripTrailingPeriod)
+                    }
                 }
             }
             if (mySession != session) return
@@ -579,12 +600,14 @@ class PapankunciImeService : InputMethodService(), KeyboardView.Listener {
     private fun keepPunctuation(): Boolean =
         getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_KEEP_PUNCTUATION, true)
 
-    private fun showPartial(text: String) {
+    private fun showPartial(
+        text: String,
+        beforeCursor: String,
+        stripTrailingPeriod: Boolean,
+    ) {
         if (!recording) return
-        currentInputConnection?.setComposingText(
-            PersonalWords.rewrite(text, personalWords),
-            1,
-        )
+        val shaped = shapeForEditor(text, beforeCursor, stripTrailingPeriod)
+        currentInputConnection?.setComposingText(shaped, 1)
     }
 
     /** Sends a smoothed loudness value to the mic key so it can breathe. */
@@ -605,9 +628,130 @@ class PapankunciImeService : InputMethodService(), KeyboardView.Listener {
 
     private fun commitFinal(text: String) {
         val connection = currentInputConnection ?: return
-        val corrected = PersonalWords.rewrite(text, personalWords)
         connection.setComposingText("", 0)
-        if (corrected.isNotEmpty()) connection.commitText(corrected, 1)
+        val beforeCursor = connection.getTextBeforeCursor(CONTEXT_CHARS, 0)?.toString().orEmpty()
+        val shaped = shapeForEditor(text, beforeCursor, shouldStripTrailingPeriod(currentInputEditorInfo))
+        if (shaped.isEmpty()) return
+        connection.commitText(shaped, 1)
+        // Post-dictation cleanup: only when the user opted in and a key is saved.
+        if (aiState == KeyboardView.AiState.IDLE &&
+            AiPrefs.autoPolish(this) && AiPrefs.hasKey(this)
+        ) {
+            startPolish(shaped)
+        }
+    }
+
+    private fun shapeForEditor(
+        text: String,
+        beforeCursor: String,
+        stripTrailingPeriod: Boolean,
+    ): String {
+        val adapted = TextPolicy.adaptToContext(text, beforeCursor, stripTrailingPeriod)
+        return PersonalWords.rewrite(adapted, personalWords)
+    }
+
+    private fun shouldStripTrailingPeriod(info: EditorInfo?): Boolean {
+        if (info == null) return false
+        val action = EditorAction.from(info.imeOptions)
+        if (action == EditorAction.SEARCH || action == EditorAction.GO) return true
+        val variation = info.inputType and InputType.TYPE_MASK_VARIATION
+        return variation == InputType.TYPE_TEXT_VARIATION_URI ||
+            variation == InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS ||
+            variation == InputType.TYPE_TEXT_VARIATION_FILTER
+    }
+
+    // --- AI correction -----------------------------------------------------
+
+    /** ✦ tapped: polish the current line before the cursor. */
+    override fun onAiPolish() {
+        if (aiState != KeyboardView.AiState.IDLE) return
+        val connection = currentInputConnection ?: return
+        val before = connection.getTextBeforeCursor(AiCorrection.MAX_INPUT_CHARS, 0)
+            ?.toString().orEmpty()
+        val original = currentSegment(before)
+        if (original.isBlank()) {
+            toast(getString(R.string.ai_nothing_to_polish))
+            return
+        }
+        startPolish(original)
+    }
+
+    override fun onAiCancel() {
+        cancelAi()
+    }
+
+    override fun onAiApply() {
+        if (aiState != KeyboardView.AiState.SUGGESTION) return
+        val connection = currentInputConnection ?: return
+        val polished = aiSuggestion
+        val original = aiOriginal
+        // Replace only when the user's text is still right before the cursor;
+        // otherwise insert the suggestion at the cursor instead of eating text.
+        if (connection.getTextBeforeCursor(original.length, 0)?.toString() == original) {
+            connection.deleteSurroundingText(original.length, 0)
+        }
+        connection.commitText(polished, 1)
+        cancelAi()
+    }
+
+    override fun onAiDismiss() {
+        cancelAi()
+    }
+
+    /** The line before the cursor, which is what a tap on ✦ improves. */
+    private fun currentSegment(before: String): String =
+        before.substring(before.lastIndexOf('\n') + 1).trimEnd()
+
+    /**
+     * Runs one polish request off the main thread. The answer becomes a
+     * suggestion first: nothing replaces the user's words until Apply.
+     */
+    private fun startPolish(original: String) {
+        val key = AiPrefs.apiKey(this)
+        if (key.isEmpty()) {
+            toast(getString(R.string.ai_key_needed))
+            return
+        }
+        val myAi = ++aiSession
+        aiOriginal = original
+        setAiState(KeyboardView.AiState.POLISHING)
+        val style = AiPrefs.style(this)
+        Thread {
+            try {
+                val polished = AiCorrection.polish(key, original, style)
+                mainHandler.post {
+                    if (myAi != aiSession) return@post
+                    if (polished.isBlank() || polished == original) {
+                        setAiState(KeyboardView.AiState.IDLE)
+                    } else {
+                        aiSuggestion = polished
+                        setAiState(KeyboardView.AiState.SUGGESTION)
+                    }
+                }
+            } catch (error: AiCorrectionException) {
+                mainHandler.post {
+                    if (myAi != aiSession) return@post
+                    setAiState(KeyboardView.AiState.IDLE)
+                    toast(getString(error.messageRes))
+                }
+            }
+        }.start()
+    }
+
+    private fun setAiState(state: KeyboardView.AiState) {
+        aiState = state
+        if (::keyboard.isInitialized) {
+            keyboard.aiSuggestion = aiSuggestion
+            keyboard.aiState = state
+        }
+    }
+
+    /** Drops a pending request (its late answer is ignored) and the strip. */
+    private fun cancelAi() {
+        aiSession++
+        aiSuggestion = ""
+        aiOriginal = ""
+        setAiState(KeyboardView.AiState.IDLE)
     }
 
     /** Stops any capture and drops the text that has not been committed yet. */
@@ -682,5 +826,8 @@ class PapankunciImeService : InputMethodService(), KeyboardView.Listener {
 
         /** v6 is trained on clips of up to about 30 seconds. */
         private const val MAX_PTT_SECONDS = 30
+
+        /** Enough trailing context to see spaces, newlines, and opening quotes. */
+        private const val CONTEXT_CHARS = 4
     }
 }
