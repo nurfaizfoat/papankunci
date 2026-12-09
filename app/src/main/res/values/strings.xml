@@ -13,12 +13,23 @@
     <string name="visualizer_dot_matrix_summary">Dots that dance with your voice.</string>
     <string name="visualizer_wave">Wave</string>
     <string name="visualizer_wave_summary">A sound wave that pulses as you speak.</string>
+    <string name="visualizer_glow">Glow</string>
+    <string name="visualizer_glow_summary">An inner shadow that breathes with your voice.</string>
     <string name="section_visualizer_colors">Colours</string>
-    <string name="visualizer_colors_help">Each animation keeps its own colours.</string>
+    <string name="visualizer_colors_help">Shown for %1$s · each animation keeps its own.</string>
+    <string name="visualizer_colors_help_glow">Shown for Glow · colours 1–4 blend around the border.</string>
+    <string name="visualizer_color">Colour</string>
+    <string name="visualizer_color_number">Colour %1$d</string>
+    <string name="visualizer_color_1">Colour 1</string>
+    <string name="visualizer_color_2">Colour 2</string>
+    <string name="visualizer_color_3">Colour 3</string>
+    <string name="visualizer_color_4">Colour 4</string>
+    <string name="visualizer_background">Background</string>
     <string name="visualizer_dot_color">Dot colour</string>
     <string name="visualizer_dot_background">Dot background</string>
     <string name="visualizer_wave_color">Wave colour</string>
     <string name="visualizer_wave_background">Wave background</string>
+    <string name="visualizer_glow_background">Glow background</string>
     <string name="visualizer_color_invalid">Enter a colour like #34B7F1.</string>
     <string name="visualizer_color_hex">#RRGGBB</string>
 

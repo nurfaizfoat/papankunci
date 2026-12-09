@@ -2,14 +2,20 @@ package com.nurfaizfoat.papankunci
 
 import android.animation.ValueAnimator
 import android.content.Context
+import android.graphics.BlurMaskFilter
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
+import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
+import android.graphics.RadialGradient
 import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
+import android.graphics.SweepGradient
 import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.os.Bundle
@@ -27,6 +33,7 @@ import androidx.customview.widget.ExploreByTouchHelper
 import org.xmlpull.v1.XmlPullParser
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.floor
 import kotlin.math.min
@@ -121,6 +128,11 @@ class KeyboardView @JvmOverloads constructor(
                 waveSettling = false
                 waveSettleProgress = 0f
             }
+            if (value) {
+                glowSweepTime = 0f
+                glowPresence = 0f
+                glowPulsePhase = 0f
+            }
             if (::accessibilityHelper.isInitialized) accessibilityHelper.invalidateRoot()
             if (isAttachedToWindow) {
                 announceForAccessibility(
@@ -183,6 +195,10 @@ class KeyboardView @JvmOverloads constructor(
         set(value) {
             field = value
             if (value != VisualizerStyle.WAVE) waveSettling = false
+            if (value != VisualizerStyle.GLOW) {
+                glowLevel = 0f
+                glowLastFrameTime = 0L
+            }
             invalidate()
         }
 
@@ -195,6 +211,16 @@ class KeyboardView @JvmOverloads constructor(
 
     /** Panel behind the visualizer, also used to derive its idle border. */
     var visualizerBackground = matrixBg
+        set(value) {
+            field = value
+            invalidate()
+        }
+
+    /**
+     * The colours the glow blends around the border, in order. Empty means the
+     * beam derives its palette from [visualizerColor].
+     */
+    var visualizerPalette: IntArray = IntArray(0)
         set(value) {
             field = value
             invalidate()
@@ -268,6 +294,51 @@ class KeyboardView @JvmOverloads constructor(
         WaveComponent(cycles = 3.30f, speed = 1.05f, offset = 4.20f, weight = 0.35f),
     )
     private val pageDotPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+
+    // Glow border: a beam whose depth and brightness ride the mic level.
+    private val glowBandPath = Path()
+    private val glowClipPath = Path()
+    private val glowBandRect = RectF()
+    // The beam sits a hair inside the panel so its blur is not sliced in half
+    // by the clip and no hard outline appears at the panel's own edge.
+    private val glowBandInset = 1.6f * density
+    private var glowLevel = 0f
+    private var glowLastFrameTime = 0L
+    private var glowPresence = 0f
+    private var glowSweepTime = 0f
+    private var glowPulsePhase = 0f
+
+    // The Talkify-style beam: a palette stroke masked by a soft blob around a
+    // point that sweeps the silhouette.
+    private val beamStrokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+    }
+    private val beamMaskPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val beamBlurOuter = BlurMaskFilter(8.0f * density, BlurMaskFilter.Blur.NORMAL)
+    private val beamBlurInner = BlurMaskFilter(1.6f * density, BlurMaskFilter.Blur.NORMAL)
+    // A very wide blur washes light deep into the panel so the beam has no
+    // visible inner edge.
+    private val beamBlurWide = BlurMaskFilter(16f * density, BlurMaskFilter.Blur.NORMAL)
+    private val beamMaskColors = intArrayOf(
+        0xFFFFFFFF.toInt(), 0xF2FFFFFF.toInt(), 0xC8FFFFFF.toInt(),
+        0x78FFFFFF, 0x24FFFFFF, 0x00FFFFFF,
+    )
+    private val beamMaskStops = floatArrayOf(0f, 0.15f, 0.40f, 0.68f, 0.88f, 1f)
+    // The crest is a much sharper falloff than the halo, so the travelling
+    // light has a hot centre instead of an even smear.
+    private val beamCrestMaskColors = intArrayOf(
+        0xFFFFFFFF.toInt(), 0xE6FFFFFF.toInt(), 0x80FFFFFF.toInt(),
+        0x1FFFFFFF, 0x00FFFFFF,
+    )
+    private val beamCrestMaskStops = floatArrayOf(0f, 0.22f, 0.50f, 0.80f, 1f)
+    private var glowSamples: Array<FloatArray>? = null
+    private var glowSampleWidth = 0f
+    private var glowSampleHeight = 0f
+    private var glowSampleLeft = 0f
+    private var glowSampleTop = 0f
+
     private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop.toFloat()
     private val swipeDistance = 44f * density
     private val matrixCapacities = intArrayOf(
@@ -770,7 +841,10 @@ class KeyboardView @JvmOverloads constructor(
             if (!dotsRect.isEmpty) drawPageDots(canvas)
         }
 
-        if ((recording || waveSettling) && ValueAnimator.areAnimatorsEnabled()) {
+        if ((recording || waveSettling ||
+                (visualizerStyle == VisualizerStyle.GLOW && glowPresence > 0.01f)) &&
+            ValueAnimator.areAnimatorsEnabled()
+        ) {
             postInvalidateOnAnimation()
         }
     }
@@ -818,8 +892,11 @@ class KeyboardView @JvmOverloads constructor(
 
         toolbarPaint.color = visualizerBackground
         canvas.drawRoundRect(matrixKeyRect, radius, radius, toolbarPaint)
-        borderPaint.color = if (recording) visualizerColor else visualizerBorder()
-        canvas.drawRoundRect(matrixKeyRect, radius, radius, borderPaint)
+        if (visualizerStyle != VisualizerStyle.GLOW) {
+            borderPaint.color = if (recording) visualizerColor else visualizerBorder()
+            canvas.drawRoundRect(matrixKeyRect, radius, radius, borderPaint)
+        }
+
 
         toolbarPaint.color = if (active) activeBg else toolbarBg
         canvas.drawRoundRect(talkButtonRect, radius, radius, toolbarPaint)
@@ -839,6 +916,7 @@ class KeyboardView @JvmOverloads constructor(
         when (visualizerStyle) {
             VisualizerStyle.DOT_MATRIX -> drawMatrixKey(canvas)
             VisualizerStyle.WAVE -> drawWaveKey(canvas)
+            VisualizerStyle.GLOW -> drawGlowKey(canvas)
         }
     }
 
@@ -855,6 +933,322 @@ class KeyboardView @JvmOverloads constructor(
             channel(Color.green(base), Color.green(tint)),
             channel(Color.blue(base), Color.blue(tint)),
         )
+    }
+
+    /**
+     * An inner shadow that hugs the panel edge and swells with the voice. The
+     * band's inner edge is pushed inward by a sum of closed sine waves, so the
+     * crests travel around the rounded rectangle while the microphone is open.
+     * The whole thing is clipped to the panel, so the glow can never spill onto
+     * the keys.
+     */
+    private fun drawGlowKey(canvas: Canvas) {
+        val rect = matrixKeyRect
+        if (rect.width() <= 0f || rect.height() <= 0f) return
+
+        val now = SystemClock.uptimeMillis()
+        val delta = if (glowLastFrameTime == 0L) {
+            0f
+        } else {
+            ((now - glowLastFrameTime) / 1000f).coerceIn(0f, 0.1f)
+        }
+        glowLastFrameTime = now
+        if (recording) {
+            // Snappy attack so quiet syllables still light the border, slower release.
+            val rate = if (inputLevel > glowLevel) 14f else 5f
+            glowLevel += (inputLevel - glowLevel) * (1f - exp(-delta * rate))
+        } else {
+            glowLevel += (0f - glowLevel) * (1f - exp(-delta * 10f))
+        }
+        glowLevel = glowLevel.coerceIn(0f, 1f)
+        // Lift weak levels, but keep quiet rooms from lighting the full border.
+        val response = (glowLevel * 1.5f).coerceAtMost(1f).pow(0.60f)
+        glowPulsePhase += delta * (10.5f + 15.0f * response)
+
+        // Talkify ramps the beam in and out over 0.4s and freezes the sweep
+        // while the mic is dead.
+        val target = if (recording) 1f else 0f
+        val step = delta / 0.4f
+        glowPresence = if (target > glowPresence) {
+            (glowPresence + step).coerceAtMost(1f)
+        } else {
+            (glowPresence - step).coerceAtLeast(0f)
+        }
+        if (recording) glowSweepTime += delta
+
+        ensureGlowSamples(rect)
+        val samples = glowSamples ?: return
+        if (glowPresence > 0.01f) drawGlowBeam(canvas, samples, response)
+    }
+
+    /**
+     * The Edge Glow beam, following Talkify: a palette stroke blended in soft
+     * layers, masked by a blob that travels the silhouette. Only the part of the
+     * border near the moving origin is visible, so the light sweeps around
+     * instead of ringing the whole panel.
+     */
+    private fun drawGlowBeam(canvas: Canvas, samples: Array<FloatArray>, response: Float) {
+        if (samples.isEmpty()) return
+        val rect = matrixKeyRect
+        val fraction = glowSweepFraction(glowSweepTime)
+        val origin = samples[(fraction * samples.size).toInt().coerceIn(0, samples.size - 1)]
+        val ox = origin[0]
+        val oy = origin[1]
+
+        glowBandRect.set(rect)
+        glowBandRect.inset(glowBandInset, glowBandInset)
+        val bandRadius = (radius - glowBandInset).coerceAtLeast(1f)
+        glowBandPath.reset()
+        glowBandPath.addRoundRect(glowBandRect, bandRadius, bandRadius, Path.Direction.CW)
+        glowClipPath.reset()
+        glowClipPath.addRoundRect(rect, radius, radius, Path.Direction.CW)
+
+        val checkpoint = canvas.saveLayer(0f, 0f, width.toFloat(), height.toFloat(), null)
+        // The beam lives inside the panel; its blur may soften right up to the
+        // edge but never spills onto the keyboard around it.
+        canvas.clipPath(glowClipPath)
+        val palette = beamPalette()
+        beamStrokePaint.shader = SweepGradient(rect.centerX(), rect.centerY(), palette, null)
+        // Throb between a bright peak and a still-lit trough; the swing grows
+        // with the voice so loud syllables flash instead of only getting wider.
+        val throb = 0.5f - 0.5f * sin(glowPulsePhase)
+        val pulse = 1f - 0.5f * response * throb
+        val voice = (1f + 1.2f * response) * (0.80f + 0.20f * pulse)
+        val presence = glowPresence * (0.80f + 0.20f * response) * pulse
+        beamStrokePaint.alpha = (presence * 255f).roundToInt().coerceIn(0, 255)
+
+        // Soft halo only: no unblurred line, so the light melts into the panel
+        // instead of drawing a hard rectangle outline just inside its edge.
+        // A wide, faint wash goes first: it fades the light deep into the panel
+        // so the beam has no hard inner edge that could read as a second panel.
+        beamStrokePaint.strokeWidth = 9.0f * density * voice
+        beamStrokePaint.maskFilter = beamBlurWide
+        beamStrokePaint.alpha = (presence * 0.32f * 255f).roundToInt().coerceIn(0, 255)
+        canvas.drawPath(glowBandPath, beamStrokePaint)
+
+        beamStrokePaint.strokeWidth = 5.0f * density * voice
+        beamStrokePaint.maskFilter = beamBlurOuter
+        beamStrokePaint.alpha = (presence * 0.80f * 255f).roundToInt().coerceIn(0, 255)
+        canvas.drawPath(glowBandPath, beamStrokePaint)
+
+        beamStrokePaint.strokeWidth = 3.4f * density * voice
+        beamStrokePaint.maskFilter = beamBlurInner
+        beamStrokePaint.alpha = (presence * 255f).roundToInt().coerceIn(0, 255)
+        canvas.drawPath(glowBandPath, beamStrokePaint)
+
+        // White-hot core: only near the loudest response, and only on the
+        // bright half of the throb, so it reads as a flash rather than a tint.
+        val heat = ((response - 0.55f) / 0.45f).coerceIn(0f, 1f) * (1f - throb)
+        if (heat > 0.01f) {
+            beamStrokePaint.shader = null
+            beamStrokePaint.color = blend(visualizerColor, Color.WHITE, 0.55f + 0.45f * heat)
+            beamStrokePaint.maskFilter = beamBlurInner
+            beamStrokePaint.strokeWidth = 2.2f * density * voice
+            beamStrokePaint.alpha = (glowPresence * heat * pulse * 255f)
+                .roundToInt().coerceIn(0, 255)
+            canvas.drawPath(glowBandPath, beamStrokePaint)
+        }
+
+        // Mask by distance from the origin, using the same normalised space as
+        // Talkify's shader (x by width, y by height).
+        applyBeamMask(
+            canvas, rect, ox, oy,
+            0.90f * (0.92f + 0.08f * pulse), beamMaskColors, beamMaskStops,
+        )
+
+        canvas.restoreToCount(checkpoint)
+
+        // A second, much tighter pass over the same origin: the wave peak.
+        // The halo above carries the sweep; this pass concentrates the light
+        // so the centre reads as a crest instead of a flat smear.
+        val crest = canvas.saveLayer(0f, 0f, width.toFloat(), height.toFloat(), null)
+        canvas.clipPath(glowClipPath)
+        beamStrokePaint.shader = SweepGradient(rect.centerX(), rect.centerY(), palette, null)
+        beamStrokePaint.strokeWidth = 2.4f * density * voice
+        beamStrokePaint.maskFilter = beamBlurInner
+        beamStrokePaint.alpha = (presence * 0.95f * 255f).roundToInt().coerceIn(0, 255)
+        canvas.drawPath(glowBandPath, beamStrokePaint)
+
+        beamStrokePaint.shader = null
+        beamStrokePaint.color = blend(visualizerColor, Color.WHITE, 0.75f)
+        beamStrokePaint.maskFilter = beamBlurInner
+        beamStrokePaint.strokeWidth = 2.0f * density * voice
+        beamStrokePaint.alpha = (presence * 0.90f * 255f).roundToInt().coerceIn(0, 255)
+        canvas.drawPath(glowBandPath, beamStrokePaint)
+
+        applyBeamMask(
+            canvas, rect, ox, oy,
+            (0.10f + 0.10f * response) * (0.90f + 0.10f * pulse),
+            beamCrestMaskColors, beamCrestMaskStops,
+        )
+        canvas.restoreToCount(crest)
+
+        beamStrokePaint.maskFilter = null
+        beamStrokePaint.shader = null
+        beamStrokePaint.alpha = 255
+        beamMaskPaint.shader = null
+        beamMaskPaint.xfermode = null
+    }
+
+    /** Fades a beam layer out with distance from the travelling origin. */
+    private fun applyBeamMask(
+        canvas: Canvas,
+        rect: RectF,
+        ox: Float,
+        oy: Float,
+        radius: Float,
+        colors: IntArray,
+        stops: FloatArray,
+    ) {
+        val shader = RadialGradient(0f, 0f, radius, colors, stops, Shader.TileMode.CLAMP)
+        val matrix = Matrix()
+        matrix.setScale(rect.width(), rect.height())
+        matrix.postTranslate(ox, oy)
+        shader.setLocalMatrix(matrix)
+        beamMaskPaint.reset()
+        beamMaskPaint.isAntiAlias = true
+        beamMaskPaint.shader = shader
+        beamMaskPaint.xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN)
+        canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), beamMaskPaint)
+        beamMaskPaint.shader = null
+        beamMaskPaint.xfermode = null
+    }
+
+    /** One continuous lap around the silhouette every 6s, starting bottom-centre. */
+    private fun glowSweepFraction(time: Float): Float {
+        var phase = ((time / 6f) + 0.5f) % 1f
+        if (phase < 0f) phase += 1f
+        return phase
+    }
+
+    /**
+     * The colours the sweep runs through. A user palette is closed by repeating
+     * its first colour, so the gradient wraps without a seam; otherwise the
+     * palette is derived from the single chosen colour.
+     */
+    private fun beamPalette(): IntArray {
+        val custom = visualizerPalette
+        if (custom.size < 2) return glowPalette(visualizerColor)
+        return custom + custom[0]
+    }
+
+    /**
+     * Hues around the chosen colour, sampled from a periodic curve. Because the
+     * last stop continues the first, the sweep gradient wraps without a seam at
+     * 3 o'clock, where the old fixed-offset palette jumped hue.
+     */
+    private fun glowPalette(color: Int): IntArray {
+        val hsv = FloatArray(3)
+        Color.colorToHSV(color, hsv)
+        val count = 9
+        return IntArray(count) { index ->
+            val angle = 2.0 * PI * index / count
+            val wave = (0.5 + 0.5 * cos(angle)).toFloat()
+            val hue = (hsv[0] + 30f * (2f * wave - 1f) + 360f) % 360f
+            Color.HSVToColor(
+                floatArrayOf(
+                    hue,
+                    (hsv[1] * (0.90f + 0.10f * wave)).coerceIn(0f, 1f),
+                    (hsv[2] * (0.92f + 0.08f * wave)).coerceIn(0f, 1f),
+                ),
+            )
+        }
+    }
+
+    /**
+     * Samples the inside edge of the panel once per size. Each entry holds the
+     * point on the rounded rectangle, the inward normal, and the normalised
+     * position around the loop; the wave is a function of that position.
+     */
+    private fun ensureGlowSamples(rect: RectF) {
+        val width = rect.width()
+        val height = rect.height()
+        if (glowSamples != null &&
+            glowSampleWidth == width && glowSampleHeight == height &&
+            glowSampleLeft == rect.left && glowSampleTop == rect.top
+        ) {
+            return
+        }
+        glowSampleWidth = width
+        glowSampleHeight = height
+        glowSampleLeft = rect.left
+        glowSampleTop = rect.top
+
+        val inset = glowBandInset
+        val left = rect.left + inset
+        val top = rect.top + inset
+        val right = rect.right - inset
+        val bottom = rect.bottom - inset
+        val r = (radius - inset).coerceAtLeast(0.5f * density)
+        val horizontal = (right - left - 2f * r).coerceAtLeast(0f)
+        val vertical = (bottom - top - 2f * r).coerceAtLeast(0f)
+        val arc = (PI * r / 2.0).toFloat()
+        val lengths = floatArrayOf(horizontal, arc, vertical, arc, horizontal, arc, vertical, arc)
+        val total = lengths.sum()
+        if (total <= 0f) {
+            glowSamples = null
+            return
+        }
+        val count = (total / (1.6f * density)).roundToInt().coerceIn(96, 512)
+        val samples = Array(count) { FloatArray(5) }
+        var segment = 0
+        var segmentStart = 0f
+        for (index in 0 until count) {
+            val distance = total * index / count
+            while (segment < lengths.lastIndex && distance > segmentStart + lengths[segment]) {
+                segmentStart += lengths[segment]
+                segment++
+            }
+            val t = ((distance - segmentStart) / lengths[segment].coerceAtLeast(0.0001f))
+                .coerceIn(0f, 1f)
+            val point = sampleGlowPoint(segment, t, left, top, right, bottom, r)
+            samples[index][0] = point[0]
+            samples[index][1] = point[1]
+            samples[index][2] = point[2]
+            samples[index][3] = point[3]
+            samples[index][4] = distance / total
+        }
+        glowSamples = samples
+    }
+
+    /** A point and inward normal on one segment of the rounded rectangle. */
+    private fun sampleGlowPoint(
+        segment: Int,
+        t: Float,
+        left: Float,
+        top: Float,
+        right: Float,
+        bottom: Float,
+        r: Float,
+    ): FloatArray = when (segment) {
+        0 -> floatArrayOf(left + r + t * (right - left - 2f * r), top, 0f, 1f)
+        1 -> {
+            val a = -PI / 2 + t * PI / 2
+            val c = cos(a).toFloat()
+            val s = sin(a).toFloat()
+            floatArrayOf(right - r + r * c, top + r + r * s, -c, -s)
+        }
+        2 -> floatArrayOf(right, top + r + t * (bottom - top - 2f * r), -1f, 0f)
+        3 -> {
+            val a = t * PI / 2
+            val c = cos(a).toFloat()
+            val s = sin(a).toFloat()
+            floatArrayOf(right - r + r * c, bottom - r + r * s, -c, -s)
+        }
+        4 -> floatArrayOf(right - r - t * (right - left - 2f * r), bottom, 0f, -1f)
+        5 -> {
+            val a = PI / 2 + t * PI / 2
+            val c = cos(a).toFloat()
+            val s = sin(a).toFloat()
+            floatArrayOf(left + r + r * c, bottom - r + r * s, -c, -s)
+        }
+        6 -> floatArrayOf(left, bottom - r - t * (bottom - top - 2f * r), 1f, 0f)
+        else -> {
+            val a = PI + t * PI / 2
+            val c = cos(a).toFloat()
+            val s = sin(a).toFloat()
+            floatArrayOf(left + r + r * c, top + r + r * s, -c, -s)
+        }
     }
 
     private fun drawMatrixKey(canvas: Canvas) {

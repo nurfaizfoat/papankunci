@@ -1,13 +1,18 @@
 #!/usr/bin/env bash
-# Boot a headless API 36 emulator, build the debug APK for x86_64 and install it.
+# Boot an API 36 emulator, build the debug APK for x86_64 and install it.
+#
+# The emulator window is shown on screen by default, so you can watch the
+# keyboard while developing. Set HEADLESS=1 to hide it (CI, remote shells).
 #
 # Play requires targetSdk 36, and an API 35/36 phone is not always at hand, so
 # this is the cheapest way to exercise edge-to-edge, predictive back and the
 # keyboard's window insets on the version Play will judge. The sherpa-onnx AAR
 # ships x86_64, so the recogniser runs in the emulator too.
 #
-# Set AVD=<name> to use a different virtual device, or ADB_SERIAL=<serial> to
-# reuse an emulator that is already booted.
+# Set AVD=<name> to use a different virtual device, ADB_SERIAL=<serial> to
+# reuse an emulator that is already booted, or EMULATOR_GPU=<mode> to override
+# the emulator's GPU backend (host when windowed, swiftshader_indirect when
+# headless).
 set -eu
 
 ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
@@ -49,10 +54,19 @@ fi
 
 SERIAL="${ADB_SERIAL:-$(adb devices | awk '$2 == "device" && $1 ~ /^emulator-/ {print $1; exit}')}"
 if [ -z "$SERIAL" ]; then
-  printf 'Booting %s (headless)...\n' "$AVD"
+  HEADLESS="${HEADLESS:-0}"
+  if [ "$HEADLESS" = 1 ]; then
+    printf 'Booting %s (headless)...\n' "$AVD"
+    WINDOW=(-no-window)
+    GPU="${EMULATOR_GPU:-swiftshader_indirect}"
+  else
+    printf 'Booting %s (window)...\n' "$AVD"
+    WINDOW=()
+    GPU="${EMULATOR_GPU:-host}"
+  fi
   "$ANDROID_HOME/emulator/emulator" -avd "$AVD" \
-    -no-window -no-snapshot -no-boot-anim -allow-host-audio \
-    -gpu swiftshader_indirect >"${TMPDIR:-/tmp}/papankunci-emulator.log" 2>&1 &
+    "${WINDOW[@]}" -no-snapshot -no-boot-anim -allow-host-audio \
+    -gpu "$GPU" >"${TMPDIR:-/tmp}/papankunci-emulator.log" 2>&1 &
   until [ -n "$SERIAL" ]; do
     sleep 1
     SERIAL="$(adb devices | awk '$2 == "device" && $1 ~ /^emulator-/ {print $1; exit}')"
