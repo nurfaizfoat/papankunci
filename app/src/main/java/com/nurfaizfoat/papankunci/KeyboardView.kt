@@ -185,6 +185,7 @@ class KeyboardView @JvmOverloads constructor(
     var aiState = AiState.IDLE
         set(value) {
             field = value
+            aiPolishStartTime = if (value == AiState.POLISHING) SystemClock.uptimeMillis() else 0L
             relayout()
             if (::accessibilityHelper.isInitialized) accessibilityHelper.invalidateRoot()
             if (isAttachedToWindow && value == AiState.POLISHING) {
@@ -408,6 +409,15 @@ class KeyboardView @JvmOverloads constructor(
     }
     /** A TextPaint copy for TextUtils.ellipsize, which refuses a plain Paint. */
     private val ellipsisPaint = TextPaint()
+
+    private var aiPolishStartTime = 0L
+    private val aiShimmerPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val aiShimmerMatrix = Matrix()
+    private var aiShimmerShader: LinearGradient? = null
+    private var aiShimmerBandWidth = 0f
+    private val aiHaloPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private var aiHaloShader: RadialGradient? = null
+    private var aiHaloRadius = 0f
 
     private val icons = mutableMapOf<Int, Drawable?>()
     private val handler = Handler(Looper.getMainLooper())
@@ -982,6 +992,7 @@ class KeyboardView @JvmOverloads constructor(
         }
 
         if ((recording || waveSettling ||
+                aiState == AiState.POLISHING ||
                 (visualizerStyle == VisualizerStyle.GLOW && glowPresence > 0.01f)) &&
             ValueAnimator.areAnimatorsEnabled()
         ) {
@@ -1083,30 +1094,102 @@ class KeyboardView @JvmOverloads constructor(
         canvas.drawText(context.getString(R.string.ai_mark), aiButtonRect.centerX(), baseline, hintPaint)
     }
 
-    /** A running polish: a light bar with the request name and a Cancel key. */
+    /** A running polish: shimmer sweep, rotating sparkle, and a Cancel key. */
     private fun drawAiPolishing(canvas: Canvas) {
+        val animEnabled = ValueAnimator.areAnimatorsEnabled()
+        val elapsedSec = if (animEnabled && aiPolishStartTime != 0L) {
+            (SystemClock.uptimeMillis() - aiPolishStartTime) / 1000f
+        } else {
+            0f
+        }
+
         toolbarPaint.color = context.getColor(R.color.ai_bar)
         canvas.drawRoundRect(matrixKeyRect, radius, radius, toolbarPaint)
+
+        if (animEnabled && matrixKeyRect.width() > 0f) {
+            val bandWidth = maxOf(matrixKeyRect.width() * 0.55f, 120f * density)
+            if (aiShimmerShader == null || aiShimmerBandWidth != bandWidth) {
+                aiShimmerBandWidth = bandWidth
+                aiShimmerShader = LinearGradient(
+                    0f, 0f, bandWidth, matrixKeyRect.height() * 0.65f,
+                    intArrayOf(
+                        0x00FFFFFF,
+                        0xEAFFFFFF.toInt(),
+                        0x80D2E3FC.toInt(),
+                        0x00FFFFFF,
+                    ),
+                    floatArrayOf(0f, 0.42f, 0.68f, 1f),
+                    Shader.TileMode.CLAMP,
+                )
+            }
+            val phase = (elapsedSec % AI_SHIMMER_PERIOD_SEC) / AI_SHIMMER_PERIOD_SEC
+            val travel = matrixKeyRect.width() + bandWidth * 2f
+            aiShimmerMatrix.setTranslate(
+                matrixKeyRect.left - bandWidth + phase * travel,
+                matrixKeyRect.top,
+            )
+            aiShimmerShader?.let { shader ->
+                shader.setLocalMatrix(aiShimmerMatrix)
+                aiShimmerPaint.shader = shader
+                canvas.drawRoundRect(matrixKeyRect, radius, radius, aiShimmerPaint)
+            }
+        }
+
+        borderPaint.color = AI_BAR_BORDER
+        canvas.drawRoundRect(matrixKeyRect, radius, radius, borderPaint)
 
         toolbarPaint.color = toolbarBg
         canvas.drawRoundRect(talkButtonRect, radius, radius, toolbarPaint)
         borderPaint.color = borderColor
         canvas.drawRoundRect(talkButtonRect, radius, radius, borderPaint)
 
+        val paddingX = 11f * density
+        val sparkleMark = context.getString(R.string.ai_mark)
+        hintPaint.textSize = toolbarHeight * 0.36f
+        val sparkleSize = hintPaint.measureText(sparkleMark)
+        val sparkleCx = matrixKeyRect.left + paddingX + sparkleSize / 2f
+        val sparkleCy = matrixKeyRect.centerY()
+
+        val haloRadius = maxOf(sparkleSize * 0.95f, 11f * density)
+        if (aiHaloShader == null || aiHaloRadius != haloRadius) {
+            aiHaloRadius = haloRadius
+            aiHaloShader = RadialGradient(
+                0f, 0f, haloRadius,
+                intArrayOf(0x88A8C7FA.toInt(), 0x33A8C7FA, 0x00A8C7FA),
+                floatArrayOf(0f, 0.55f, 1f),
+                Shader.TileMode.CLAMP,
+            )
+            aiHaloPaint.shader = aiHaloShader
+        }
+        canvas.save()
+        canvas.translate(sparkleCx, sparkleCy)
+        canvas.drawCircle(0f, 0f, haloRadius, aiHaloPaint)
+        if (animEnabled) {
+            val angle = (elapsedSec * AI_SPARKLE_DEG_PER_SEC) % 360f
+            val pulse = 1f + 0.08f * sin(elapsedSec * 2f * PI.toFloat() / 1.2f)
+            canvas.rotate(angle)
+            canvas.scale(pulse, pulse)
+        }
+        hintPaint.textAlign = Paint.Align.CENTER
+        hintPaint.color = accentColor
+        val sparkleBaseline = -(hintPaint.descent() + hintPaint.ascent()) / 2f
+        canvas.drawText(sparkleMark, 0f, sparkleBaseline, hintPaint)
+        canvas.restore()
+
         hintPaint.textSize = toolbarHeight * 0.30f
         hintPaint.textAlign = Paint.Align.LEFT
         hintPaint.color = accentColor
-        val paddingX = 10f * density
+        val textLeft = sparkleCx + sparkleSize / 2f + 7f * density
         ellipsisPaint.set(hintPaint)
         val shown = TextUtils.ellipsize(
-            context.getString(R.string.ai_polishing),
+            context.getString(R.string.ai_polishing_label),
             ellipsisPaint,
-            (matrixKeyRect.width() - 2f * paddingX).coerceAtLeast(1f),
+            (matrixKeyRect.right - paddingX - textLeft).coerceAtLeast(1f),
             TextUtils.TruncateAt.END,
         ).toString()
         val baseline = matrixKeyRect.centerY() -
             (hintPaint.descent() + hintPaint.ascent()) / 2f
-        canvas.drawText(shown, matrixKeyRect.left + paddingX, baseline, hintPaint)
+        canvas.drawText(shown, textLeft, baseline, hintPaint)
 
         drawButtonLabel(canvas, talkButtonRect, context.getString(R.string.ai_cancel), mutedColor)
     }
@@ -2518,6 +2601,9 @@ class KeyboardView @JvmOverloads constructor(
         const val WAVE_DECAY_RATE = 6f
         const val WAVE_SETTLE_SECONDS = 0.75f
         const val WAVE_EDGE_FADE = 0.20f
+        const val AI_BAR_BORDER = 0xFF8AB4F8.toInt()
+        const val AI_SHIMMER_PERIOD_SEC = 1.45f
+        const val AI_SPARKLE_DEG_PER_SEC = 150f
         const val EMOJI_COLUMNS = 10
         const val EMOJI_GRID_ROWS = 2
         const val EMOJI_PER_PAGE = EMOJI_COLUMNS * EMOJI_GRID_ROWS

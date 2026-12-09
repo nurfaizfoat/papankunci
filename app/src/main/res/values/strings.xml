@@ -89,6 +89,7 @@
     <string name="ai_style_casual">Casual</string>
     <string name="ai_style_casual_summary">Relaxed, for chats.</string>
     <string name="ai_polishing">✦  Polishing sentence…</string>
+    <string name="ai_polishing_label">Polishing sentence…</string>
     <string name="ai_mark">✦</string>
     <string name="ai_suggestion">✦  %1$s</string>
     <string name="ai_cancel">Cancel</string>
