@@ -16,6 +16,8 @@
     <color name="recording">#34B7F1</color>
     <color name="glow">#0EA0FF</color>
     <color name="ai_bar">#E8F0FE</color>
+    <color name="ai_shimmer_core">#EAFFFFFF</color>
+    <color name="ai_shimmer_tail">#80D2E3FC</color>
     <color name="matrix_bg">#16181D</color>
     <color name="matrix_border">#2F334D</color>
     <color name="on_brand">#FFFFFF</color>

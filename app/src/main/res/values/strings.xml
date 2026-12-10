@@ -5,7 +5,9 @@
     <string name="ime_subtype_label">Malay &amp; English voice input</string>
 
     <string name="settings_title">Papankunci</string>
-    <string name="settings_intro">Malay + English · on device</string>
+    <string name="theme_system">Theme: follow system. Tap to switch.</string>
+    <string name="theme_light">Theme: light. Tap to switch.</string>
+    <string name="theme_dark">Theme: dark. Tap to switch.</string>
     <string name="preview_label">Preview</string>
 
     <string name="section_visualizer">Visualizer</string>
@@ -96,8 +98,6 @@
     <string name="ai_apply">Apply</string>
     <string name="ai_dismiss">×</string>
     <string name="ai_dismiss_action">Dismiss suggestion</string>
-    <string name="ai_polish_action">Improve with AI</string>
-    <string name="ai_nothing_to_polish">Type or dictate something first.</string>
     <string name="ai_key_needed">Add an OpenAI API key in Settings first.</string>
     <string name="ai_error_network">No network. Check your connection.</string>
     <string name="ai_error_timeout">The AI took too long to answer.</string>
@@ -118,6 +118,7 @@
 
     <string name="keyboard_hint_hold">Hold to talk</string>
     <string name="keyboard_hint_tap">Tap to talk</string>
+    <string name="keyboard_hint_listening">Listening…</string>
 
     <string name="action_search">Search</string>
     <string name="action_send">Send</string>

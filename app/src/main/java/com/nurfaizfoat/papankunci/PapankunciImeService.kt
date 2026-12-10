@@ -76,7 +76,11 @@ class PapankunciImeService : InputMethodService(), KeyboardView.Listener {
     private var aiOriginal = ""
     private var aiSuggestion = ""
 
+    /** The light/dark bit the current keyboard view was built for. */
+    private var nightMode = -1
+
     override fun onCreateInputView(): View {
+        nightMode = ThemePrefs.nightMask(this)
         // Match Gboard's IME window: full-screen with a transparent top and the
         // keyboard anchored at the bottom. MIUI's Recents composes a wrapped
         // IME window at the top of the task card; a full-screen one stays put.
@@ -92,7 +96,7 @@ class PapankunciImeService : InputMethodService(), KeyboardView.Listener {
         root.isClickable = false
         root.setBackgroundColor(Color.TRANSPARENT)
 
-        keyboard = KeyboardView(this).also { it.listener = this }
+        keyboard = KeyboardView(ThemePrefs.wrap(this)).also { it.listener = this }
         root.addView(
             keyboard,
             FrameLayout.LayoutParams(
@@ -109,6 +113,24 @@ class PapankunciImeService : InputMethodService(), KeyboardView.Listener {
         inputRoot = root
         setFullscreenWindow()
         return root
+    }
+
+    /** Rebuilds the keyboard when the system or the app's theme toggle changes. */
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        rebuildIfThemeChanged()
+    }
+
+    private fun rebuildIfThemeChanged() {
+        if (!::keyboard.isInitialized || ThemePrefs.nightMask(this) == nightMode) return
+        setInputView(onCreateInputView())
+        keyboard.holdToTalk = DictationMode.read(this) == DictationMode.PUSH_TO_TALK
+        keyboard.editorAction = EditorAction.from(currentInputEditorInfo?.imeOptions ?: 0)
+        keyboard.shift = shiftOn
+        keyboard.capsLock = capsLockOn
+        keyboard.aiSuggestion = aiSuggestion
+        keyboard.aiState = aiState
+        VisualizerPrefs.applyTo(this, keyboard)
     }
 
     private fun setFullscreenWindow() {
@@ -147,6 +169,9 @@ class PapankunciImeService : InputMethodService(), KeyboardView.Listener {
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
+        // The theme toggle lives in another process-local activity, so pick up
+        // its change here the next time the keyboard opens.
+        rebuildIfThemeChanged()
         val mode = DictationMode.read(this)
         if (::keyboard.isInitialized) {
             keyboard.holdToTalk = mode == DictationMode.PUSH_TO_TALK
@@ -154,7 +179,6 @@ class PapankunciImeService : InputMethodService(), KeyboardView.Listener {
             // The view can be recreated while the service keeps its key state.
             keyboard.shift = shiftOn
             keyboard.capsLock = capsLockOn
-            keyboard.aiAvailable = AiPrefs.hasKey(this)
             keyboard.aiSuggestion = aiSuggestion
             keyboard.aiState = aiState
             VisualizerPrefs.applyTo(this, keyboard)
@@ -662,20 +686,6 @@ class PapankunciImeService : InputMethodService(), KeyboardView.Listener {
 
     // --- AI correction -----------------------------------------------------
 
-    /** ✦ tapped: polish the current line before the cursor. */
-    override fun onAiPolish() {
-        if (aiState != KeyboardView.AiState.IDLE) return
-        val connection = currentInputConnection ?: return
-        val before = connection.getTextBeforeCursor(AiCorrection.MAX_INPUT_CHARS, 0)
-            ?.toString().orEmpty()
-        val original = currentSegment(before)
-        if (original.isBlank()) {
-            toast(getString(R.string.ai_nothing_to_polish))
-            return
-        }
-        startPolish(original)
-    }
-
     override fun onAiCancel() {
         cancelAi()
     }
@@ -697,10 +707,6 @@ class PapankunciImeService : InputMethodService(), KeyboardView.Listener {
     override fun onAiDismiss() {
         cancelAi()
     }
-
-    /** The line before the cursor, which is what a tap on ✦ improves. */
-    private fun currentSegment(before: String): String =
-        before.substring(before.lastIndexOf('\n') + 1).trimEnd()
 
     /**
      * Runs one polish request off the main thread. The answer becomes a

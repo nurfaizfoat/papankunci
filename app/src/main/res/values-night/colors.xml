@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+    <!--
+        Dark palette: neutral charcoal rather than pure black, so keys keep a
+        visible edge. Depth is ordered panel (darkest) < special keys < letter
+        keys (lightest), the reverse of the light theme where letters are white.
+        The blue signal lightens to #8AB4F8 so it stays readable on charcoal.
+    -->
+    <color name="ink">#17181B</color>
+    <color name="surface">#3A3C40</color>
+    <color name="surface_2">#1F2023</color>
+    <color name="surface_3">#2B2D31</color>
+    <color name="control_outline">#5F6368</color>
+    <color name="text">#E8EAED</color>
+    <color name="text_secondary">#BDC1C6</color>
+    <color name="text_muted">#9AA0A6</color>
+    <color name="brand">#8AB4F8</color>
+    <color name="brand_pressed">#669DF6</color>
+    <color name="record">#F28B82</color>
+    <color name="ai_bar">#1E2B42</color>
+    <color name="ai_shimmer_core">#33FFFFFF</color>
+    <color name="ai_shimmer_tail">#268AB4F8</color>
+    <color name="on_brand">#062E6F</color>
+
+    <color name="key_active_bg">#27406B</color>
+    <color name="key_pressed">#505358</color>
+    <color name="key_border">#4A4D52</color>
+    <color name="key_pressed_border">#669DF6</color>
+</resources>

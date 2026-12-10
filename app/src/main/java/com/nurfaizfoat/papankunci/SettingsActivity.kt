@@ -3,6 +3,7 @@ package com.nurfaizfoat.papankunci
 import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
@@ -92,6 +93,10 @@ class SettingsActivity : Activity() {
 
     private fun store(): ModelStore = ModelStore(this, mode.model)
 
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(ThemePrefs.wrap(newBase))
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_settings)
@@ -150,6 +155,27 @@ class SettingsActivity : Activity() {
         aiWritingStyleSummary = findViewById(R.id.ai_writing_style_summary)
 
         val appIcon = findViewById<View>(R.id.app_icon)
+        val themeToggle = findViewById<android.widget.ImageButton>(R.id.theme_toggle)
+        val themeMode = ThemePrefs.mode(this)
+        themeToggle.setImageResource(
+            when (themeMode) {
+                ThemeMode.SYSTEM -> R.drawable.ic_theme_system
+                ThemeMode.LIGHT -> R.drawable.ic_theme_light
+                ThemeMode.DARK -> R.drawable.ic_theme_dark
+            },
+        )
+        themeToggle.contentDescription = getString(
+            when (themeMode) {
+                ThemeMode.SYSTEM -> R.string.theme_system
+                ThemeMode.LIGHT -> R.string.theme_light
+                ThemeMode.DARK -> R.string.theme_dark
+            },
+        )
+        // Cycles system -> light -> dark; the activity restarts to restyle itself.
+        themeToggle.setOnClickListener {
+            ThemePrefs.setMode(this, themeMode.next())
+            recreate()
+        }
         appIcon.clipToOutline = true
         appIcon.outlineProvider = object : ViewOutlineProvider() {
             override fun getOutline(view: View, outline: Outline) {
