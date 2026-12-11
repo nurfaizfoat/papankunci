@@ -38,6 +38,12 @@ is offered first: Apply replaces the original, × keeps it.
 
 ## Download
 
+[![Download APK](https://img.shields.io/badge/Download-APK-111827?style=flat-square&logo=github)](https://github.com/nurfaizfoat/papankunci/raw/main/releases/papankunci-v0.1.0-debug.apk)
+![Version](https://img.shields.io/badge/version-v0.1.0-0D9488?style=flat-square)
+![Android](https://img.shields.io/badge/Android-11%2B%20(API%2030%E2%80%9336)-3DDC84?style=flat-square&logo=android&logoColor=white)
+![Supports](https://img.shields.io/badge/supports-arm64--v8a%20%7C%20armeabi--v7a-3B82F6?style=flat-square)
+![APK Size](https://img.shields.io/badge/APK-58%20MB-64748B?style=flat-square)
+
 Download the prebuilt APK directly from this repository to sideload on your Android phone:
 
 - **APK:** [papankunci-v0.1.0-debug.apk](https://github.com/nurfaizfoat/papankunci/raw/main/releases/papankunci-v0.1.0-debug.apk) (local path: [`releases/papankunci-v0.1.0-debug.apk`](releases/papankunci-v0.1.0-debug.apk))
