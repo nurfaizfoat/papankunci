@@ -46,6 +46,7 @@ class PapankunciImeService : InputMethodService(), KeyboardView.Listener {
 
     private var streamingAsr: StreamingAsr? = null
     private var offlineAsr: OfflineAsr? = null
+    private var offlineVariant: ModelVariant? = null
 
     /** Bumped when a capture starts and when it is cancelled; stale posts are dropped. */
     @Volatile
@@ -349,7 +350,7 @@ class PapankunciImeService : InputMethodService(), KeyboardView.Listener {
             return
         }
         val mode = DictationMode.PUSH_TO_TALK
-        val store = ModelStore(this, mode.model)
+        val store = ModelStore(this, mode.modelFor(this))
         if (!store.isReady()) {
             downloadModel(store)
             return
@@ -779,11 +780,17 @@ class PapankunciImeService : InputMethodService(), KeyboardView.Listener {
         }
     }
 
-    /** Loads the offline v6 recogniser once, even if warm-up and a hold race. */
+    /** Loads the offline recogniser once per variant, even if warm-up and a hold race. */
     private fun ensureOffline(store: ModelStore): OfflineAsr = synchronized(this) {
-        offlineAsr ?: OfflineAsr(store.dir).also {
+        val current = offlineAsr
+        if (current != null && offlineVariant == store.variant) return current
+        current?.close()
+        offlineAsr = null
+        offlineVariant = null
+        OfflineAsr(store.dir, store.variant).also {
             it.init()
             offlineAsr = it
+            offlineVariant = store.variant
         }
     }
 
@@ -802,13 +809,13 @@ class PapankunciImeService : InputMethodService(), KeyboardView.Listener {
 
     /** Loads the model ahead of the first microphone press. */
     private fun warmUp(mode: DictationMode) {
-        val store = ModelStore(this, mode.model)
+        val store = ModelStore(this, mode.modelFor(this))
         if (!store.isReady()) return
         Thread {
             runCatching {
                 when (mode) {
                     DictationMode.PUSH_TO_TALK ->
-                        if (offlineAsr == null) ensureOffline(store)
+                        if (offlineAsr == null || offlineVariant != store.variant) ensureOffline(store)
                     DictationMode.LIVE ->
                         if (streamingAsr == null) ensureStreaming(store)
                 }

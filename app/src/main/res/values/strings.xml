@@ -57,12 +57,22 @@
 
     <string name="model_title">Voice model</string>
     <string name="model_name">Scicom-intl/Tiny-Malaysian-STT-Transducer</string>
+    <string name="model_scicom_v6">Scicom Tiny Malaysian STT (v6)</string>
+    <string name="model_scicom_v6_summary">Malay &amp; English code-switching · ~52 MB · cool on phone</string>
+    <string name="model_moonshine_tiny">Moonshine Tiny EN (INT8)</string>
+    <string name="model_moonshine_tiny_summary">Ultra-light English · ~124 MB · coolest &amp; fastest</string>
+    <string name="model_qwen3_asr">Qwen3-ASR 0.6B (INT8)</string>
+    <string name="model_qwen3_asr_summary">Multilingual incl. Malay &amp; English · ~600+ MB · runs warmer</string>
+    <string name="model_size_scicom_v6">~52 MB</string>
+    <string name="model_size_moonshine_tiny">~124 MB</string>
+    <string name="model_size_qwen3_asr">~600+ MB</string>
     <string name="model_status_ready">Ready</string>
     <string name="model_summary_ready">%1$s %2$s · %3$s</string>
-    <string name="model_summary_missing">Not downloaded · 52 MB</string>
+    <string name="model_summary_missing">Not downloaded · %1$s</string>
     <string name="model_summary_downloading">Downloading…</string>
     <string name="model_summary_failed">Download failed</string>
     <string name="model_v6">v6</string>
+    <string name="model_streaming_320">320 ms</string>
     <string name="model_download">Download</string>
 
     <string name="keep_punctuation">Punctuation</string>

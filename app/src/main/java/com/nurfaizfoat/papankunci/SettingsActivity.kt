@@ -74,6 +74,10 @@ class SettingsActivity : Activity() {
     private lateinit var modelSummary: TextView
     private lateinit var modelDownload: Button
     private lateinit var modelProgress: ProgressBar
+    private lateinit var offlineModelGroup: RadioGroup
+    private lateinit var modelScicomV6: RadioButton
+    private lateinit var modelMoonshineTiny: RadioButton
+    private lateinit var modelQwen3Asr: RadioButton
     private lateinit var punctuationRow: View
     private lateinit var keepPunctuation: Switch
     private lateinit var keyboardPreview: KeyboardView
@@ -91,7 +95,7 @@ class SettingsActivity : Activity() {
     private var keyboardEnabled = false
     private var keyboardActive = false
 
-    private fun store(): ModelStore = ModelStore(this, mode.model)
+    private fun store(): ModelStore = ModelStore(this, mode.modelFor(this))
 
     override fun attachBaseContext(newBase: Context) {
         super.attachBaseContext(ThemePrefs.wrap(newBase))
@@ -139,6 +143,10 @@ class SettingsActivity : Activity() {
         visualizerWaveColors = findViewById(R.id.visualizer_wave_colors)
         visualizerGlowColors = findViewById(R.id.visualizer_glow_colors)
         visualizerColorsHelp = findViewById(R.id.visualizer_colors_help)
+        offlineModelGroup = findViewById(R.id.offline_model_group)
+        modelScicomV6 = findViewById(R.id.model_scicom_v6)
+        modelMoonshineTiny = findViewById(R.id.model_moonshine_tiny)
+        modelQwen3Asr = findViewById(R.id.model_qwen3_asr)
         modelSummary = findViewById(R.id.model_summary)
         modelDownload = findViewById(R.id.model_download)
         modelProgress = findViewById(R.id.model_progress)
@@ -199,6 +207,18 @@ class SettingsActivity : Activity() {
             getString(R.string.mode_live),
             getString(R.string.mode_live_summary),
         )
+        modelScicomV6.text = optionLabel(
+            getString(R.string.model_scicom_v6),
+            getString(R.string.model_scicom_v6_summary),
+        )
+        modelMoonshineTiny.text = optionLabel(
+            getString(R.string.model_moonshine_tiny),
+            getString(R.string.model_moonshine_tiny_summary),
+        )
+        modelQwen3Asr.text = optionLabel(
+            getString(R.string.model_qwen3_asr),
+            getString(R.string.model_qwen3_asr_summary),
+        )
         visualizerDotMatrix.text = optionLabel(
             getString(R.string.visualizer_dot_matrix),
             getString(R.string.visualizer_dot_matrix_summary),
@@ -234,6 +254,15 @@ class SettingsActivity : Activity() {
             }
             DictationMode.write(this, mode)
             refresh()
+        }
+        offlineModelGroup.setOnCheckedChangeListener { _, checkedId ->
+            val chosen = when (checkedId) {
+                R.id.model_moonshine_tiny -> ModelVariant.MOONSHINE_TINY_EN
+                R.id.model_qwen3_asr -> ModelVariant.QWEN3_ASR_0_6B
+                else -> ModelVariant.OFFLINE_V6
+            }
+            ModelVariant.writeOffline(this, chosen)
+            refreshModel()
         }
         visualizerGroup.setOnCheckedChangeListener { _, checkedId ->
             VisualizerPrefs.setStyle(
@@ -292,6 +321,14 @@ class SettingsActivity : Activity() {
         mode = DictationMode.read(this)
         val checked = if (mode == DictationMode.PUSH_TO_TALK) R.id.mode_push_to_talk else R.id.mode_live
         if (modeGroup.checkedRadioButtonId != checked) modeGroup.check(checked)
+        val offlineChecked = when (ModelVariant.readOffline(this)) {
+            ModelVariant.MOONSHINE_TINY_EN -> R.id.model_moonshine_tiny
+            ModelVariant.QWEN3_ASR_0_6B -> R.id.model_qwen3_asr
+            else -> R.id.model_scicom_v6
+        }
+        if (offlineModelGroup.checkedRadioButtonId != offlineChecked) {
+            offlineModelGroup.check(offlineChecked)
+        }
         refresh()
         refreshPersonalWords()
         refreshAi()
@@ -351,20 +388,45 @@ class SettingsActivity : Activity() {
     }
 
     private fun refreshModel() {
-        val ready = store().isReady()
+        offlineModelGroup.visibility =
+            if (mode == DictationMode.PUSH_TO_TALK) View.VISIBLE else View.GONE
+        val currentStore = store()
+        val ready = currentStore.isReady()
+        val (name, tag, size) = when (currentStore.variant) {
+            ModelVariant.OFFLINE_V6 -> Triple(
+                getString(R.string.model_scicom_v6),
+                getString(R.string.model_v6),
+                getString(R.string.model_size_scicom_v6),
+            )
+            ModelVariant.MOONSHINE_TINY_EN -> Triple(
+                getString(R.string.model_moonshine_tiny),
+                "INT8",
+                getString(R.string.model_size_moonshine_tiny),
+            )
+            ModelVariant.QWEN3_ASR_0_6B -> Triple(
+                getString(R.string.model_qwen3_asr),
+                "INT8",
+                getString(R.string.model_size_qwen3_asr),
+            )
+            ModelVariant.STREAMING_320 -> Triple(
+                getString(R.string.model_name),
+                getString(R.string.model_streaming_320),
+                getString(R.string.model_size_scicom_v6),
+            )
+        }
         if (ready) {
             modelSummary.text = getString(
                 R.string.model_summary_ready,
-                getString(R.string.model_name),
-                getString(R.string.model_v6),
+                name,
+                tag,
                 getString(R.string.model_status_ready),
             )
         } else {
-            modelSummary.text = getString(R.string.model_summary_missing)
+            modelSummary.text = getString(R.string.model_summary_missing, size)
         }
         modelSummary.setTextColor(getColor(R.color.text_muted))
-        modelDownload.visibility = if (ready) View.GONE else View.VISIBLE
-        modelDownload.isEnabled = true
+        modelDownload.visibility = if (ready || downloading) View.GONE else View.VISIBLE
+        modelDownload.isEnabled = !downloading
     }
 
     private fun onKeyboardRow() {

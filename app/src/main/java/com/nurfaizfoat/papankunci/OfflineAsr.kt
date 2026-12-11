@@ -1,19 +1,24 @@
 package com.nurfaizfoat.papankunci
 
 import com.k2fsa.sherpa.onnx.OfflineModelConfig
+import com.k2fsa.sherpa.onnx.OfflineMoonshineModelConfig
+import com.k2fsa.sherpa.onnx.OfflineQwen3AsrModelConfig
 import com.k2fsa.sherpa.onnx.OfflineRecognizer
 import com.k2fsa.sherpa.onnx.OfflineRecognizerConfig
 import com.k2fsa.sherpa.onnx.OfflineTransducerModelConfig
 import java.io.File
 
 /**
- * Whole-utterance wrapper around the v6 Tiny Malaysian transducer.
+ * Whole-utterance wrapper around the selected offline [ModelVariant].
  *
  * Unlike [StreamingAsr], there are no partial results: hand it all the samples
  * recorded during a push-to-talk press and it returns the finished sentence.
  * Everything here is blocking, so call it from a background thread.
  */
-class OfflineAsr(private val modelDir: File) {
+class OfflineAsr(
+    private val modelDir: File,
+    private val variant: ModelVariant = ModelVariant.OFFLINE_V6,
+) {
 
     private var recognizer: OfflineRecognizer? = null
 
@@ -21,17 +26,40 @@ class OfflineAsr(private val modelDir: File) {
     fun init() {
         if (recognizer != null) return
 
-        val transducerConfig = OfflineTransducerModelConfig()
-        transducerConfig.encoder = File(modelDir, "encoder.int8.onnx").absolutePath
-        transducerConfig.decoder = File(modelDir, "decoder.int8.onnx").absolutePath
-        transducerConfig.joiner = File(modelDir, "joiner.int8.onnx").absolutePath
+        val modelConfig = OfflineModelConfig().apply {
+            debug = false
+            numThreads = 1
+            when (variant.kind) {
+                ModelKind.ZIPFORMER_TRANSDUCER -> {
+                    transducer = OfflineTransducerModelConfig().apply {
+                        encoder = File(modelDir, "encoder.int8.onnx").absolutePath
+                        decoder = File(modelDir, "decoder.int8.onnx").absolutePath
+                        joiner = File(modelDir, "joiner.int8.onnx").absolutePath
+                    }
+                    tokens = File(modelDir, "tokens.txt").absolutePath
+                    modelType = "zipformer"
+                }
 
-        val modelConfig = OfflineModelConfig()
-        modelConfig.transducer = transducerConfig
-        modelConfig.tokens = File(modelDir, "tokens.txt").absolutePath
-        modelConfig.modelType = "zipformer"
-        modelConfig.debug = false
-        modelConfig.numThreads = 1
+                ModelKind.MOONSHINE -> {
+                    moonshine = OfflineMoonshineModelConfig().apply {
+                        preprocessor = File(modelDir, "preprocess.onnx").absolutePath
+                        encoder = File(modelDir, "encode.int8.onnx").absolutePath
+                        uncachedDecoder = File(modelDir, "uncached_decode.int8.onnx").absolutePath
+                        cachedDecoder = File(modelDir, "cached_decode.int8.onnx").absolutePath
+                    }
+                    tokens = File(modelDir, "tokens.txt").absolutePath
+                }
+
+                ModelKind.QWEN3_ASR -> {
+                    qwen3Asr = OfflineQwen3AsrModelConfig().apply {
+                        convFrontend = File(modelDir, "conv_frontend.onnx").absolutePath
+                        encoder = File(modelDir, "encoder.int8.onnx").absolutePath
+                        decoder = File(modelDir, "decoder.int8.onnx").absolutePath
+                        tokenizer = File(modelDir, "tokenizer").absolutePath
+                    }
+                }
+            }
+        }
 
         val recognizerConfig = OfflineRecognizerConfig()
         recognizerConfig.modelConfig = modelConfig

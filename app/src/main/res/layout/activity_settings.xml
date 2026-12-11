@@ -458,6 +458,37 @@
             android:layout_marginTop="32dp"
             android:text="@string/section_model" />
 
+        <RadioGroup
+            android:id="@+id/offline_model_group"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical">
+
+            <RadioButton
+                android:id="@+id/model_scicom_v6"
+                style="@style/SettingsRadioRow"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content" />
+
+            <View style="@style/SettingsDivider" />
+
+            <RadioButton
+                android:id="@+id/model_moonshine_tiny"
+                style="@style/SettingsRadioRow"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content" />
+
+            <View style="@style/SettingsDivider" />
+
+            <RadioButton
+                android:id="@+id/model_qwen3_asr"
+                style="@style/SettingsRadioRow"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content" />
+
+            <View style="@style/SettingsDivider" />
+        </RadioGroup>
+
         <LinearLayout
             style="@style/SettingsRow">
 

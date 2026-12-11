@@ -31,7 +31,7 @@ class ModelStore(
 
     fun isReady(): Boolean = variant.files.all { name ->
         val file = File(dir, name)
-        val minimum = if (name == "tokens.txt") MIN_TOKENS_BYTES else MIN_ONNX_BYTES
+        val minimum = if (name.endsWith(".onnx")) MIN_ONNX_BYTES else MIN_TOKENS_BYTES
         file.isFile && file.length() >= minimum
     }
 
@@ -58,6 +58,8 @@ class ModelStore(
 
     private fun fetch(name: String, target: File, completed: Int, onProgress: (Int) -> Unit) {
         val part = File(dir, "$name.part")
+        part.parentFile?.mkdirs()
+        target.parentFile?.mkdirs()
         if (part.exists()) part.delete()
 
         val connection = (URL(variant.baseUrl + name).openConnection() as HttpURLConnection).apply {
