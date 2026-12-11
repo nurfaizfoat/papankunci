@@ -1,4 +1,6 @@
 .gradle/
+.kotlin/
+.impeccable/
 build/
 app/build/
 local.properties
