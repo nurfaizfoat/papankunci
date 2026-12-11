@@ -1,5 +1,9 @@
 # Papankunci
 
+<p align="center">
+  <img src="assets/keyboard.png" alt="Papankunci keyboard" width="500" />
+</p>
+
 An Android keyboard that types what you say, in Malaysian Malay/English code-switching,
 entirely on the device. Speech goes through **Scicom Tiny Malaysian STT**
 (Zipformer transducer, Apache-2.0) via `sherpa-onnx` — no cloud, no API key, no audio
@@ -31,6 +35,22 @@ is offered first: Apply replaces the original, × keeps it.
 | Compile SDK | 36, Build Tools 35.0.0 |
 | Model | `Scicom-intl/Tiny-Malaysian-STT-Transducer`, v6 root or `streaming/320ms`, ~51 MB int8 |
 | Runtime | `sherpa-onnx` Android AAR (JitPack), offline or streaming recognizer, 1 thread |
+
+## Download
+
+Download the prebuilt APK directly from this repository to sideload on your Android phone:
+
+- **APK:** [papankunci-v0.1.0-debug.apk](https://github.com/nurfaizfoat/papankunci/raw/main/releases/papankunci-v0.1.0-debug.apk) (local path: [`releases/papankunci-v0.1.0-debug.apk`](releases/papankunci-v0.1.0-debug.apk))
+- **Version:** `0.1.0` (`versionCode 1`)
+- **Build:** Debug APK (signed with the debug key for direct sideloading; not from Google Play)
+- **Compatibility:** Android 11 (API 30) and above · `arm64-v8a`, `armeabi-v7a`
+- **Size:** ~58 MB (includes `sherpa-onnx` native libraries; the ~51 MB speech model is downloaded once inside the app)
+- **SHA-256:** `22f629848513a54070d53b71ebe4a7ed114380b86ad3fa19355910cd86897df5`
+
+To install:
+1. Download `papankunci-v0.1.0-debug.apk` on your Android device.
+2. Open the file and allow **Install unknown apps** for your browser or file manager if prompted (Android / Play Protect may also show a standard prompt for sideloaded APKs).
+3. Install, then follow [Enable it](#enable-it) below.
 
 ## Build
 
