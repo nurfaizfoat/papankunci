@@ -2,26 +2,19 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:layout_marginBottom="10dp"
+    android:layout_marginBottom="12dp"
     android:background="@drawable/bg_model_card"
     android:clickable="true"
     android:focusable="true"
     android:orientation="vertical"
-    android:padding="14dp">
+    android:padding="16dp">
 
+    <!-- Row 1: Title + right-aligned radio (matches SettingsRadioRow) -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:gravity="center_vertical"
         android:orientation="horizontal">
-
-        <ImageView
-            android:id="@+id/card_radio"
-            android:layout_width="20dp"
-            android:layout_height="20dp"
-            android:layout_marginEnd="12dp"
-            android:contentDescription="@null"
-            android:src="@drawable/radio_row_unchecked" />
 
         <TextView
             android:id="@+id/card_title"
@@ -30,48 +23,82 @@
             android:layout_weight="1"
             android:fontFamily="sans-serif-medium"
             android:textColor="@color/text"
-            android:textSize="15sp" />
+            android:textSize="16sp" />
+
+        <ImageView
+            android:id="@+id/card_radio"
+            android:layout_width="22dp"
+            android:layout_height="22dp"
+            android:layout_marginStart="12dp"
+            android:contentDescription="@null"
+            android:src="@drawable/radio_row_unchecked" />
+    </LinearLayout>
+
+    <!-- Row 2: Description -->
+    <TextView
+        android:id="@+id/card_summary"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:lineSpacingExtra="2dp"
+        android:textColor="@color/text_muted"
+        android:textSize="14sp" />
+
+    <!-- Row 3: Specs on left, status pill or download pill on right -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <TextView
+            android:id="@+id/card_meta"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:fontFamily="sans-serif-medium"
+            android:textColor="@color/text_muted"
+            android:textSize="12sp" />
 
         <TextView
             android:id="@+id/card_status"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginStart="8dp"
+            android:background="@drawable/bg_pill_brand"
             android:fontFamily="sans-serif-medium"
+            android:paddingHorizontal="10dp"
+            android:paddingVertical="4dp"
             android:textColor="@color/brand"
             android:textSize="12sp"
             android:visibility="gone" />
 
-        <Button
+        <TextView
             android:id="@+id/card_download"
-            style="@style/Button.Text"
             android:layout_width="wrap_content"
-            android:layout_height="36dp"
-            android:layout_marginStart="4dp"
-            android:minWidth="0dp"
-            android:paddingHorizontal="10dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:background="@drawable/bg_pill_brand"
+            android:clickable="true"
+            android:focusable="true"
+            android:fontFamily="sans-serif-medium"
+            android:paddingHorizontal="14dp"
+            android:paddingVertical="6dp"
             android:text="@string/model_download"
+            android:textColor="@color/brand"
+            android:textSize="13sp"
             android:visibility="gone" />
     </LinearLayout>
-
-    <TextView
-        android:id="@+id/card_summary"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginStart="32dp"
-        android:layout_marginTop="4dp"
-        android:lineSpacingExtra="2dp"
-        android:textColor="@color/text_muted"
-        android:textSize="13sp" />
 
     <ProgressBar
         android:id="@+id/card_progress"
         style="?android:attr/progressBarStyleHorizontal"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginStart="32dp"
-        android:layout_marginTop="8dp"
+        android:layout_marginTop="10dp"
         android:max="100"
+        android:progressBackgroundTint="@color/surface_3"
         android:progressTint="@color/brand"
         android:visibility="gone" />
 </LinearLayout>

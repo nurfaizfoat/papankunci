@@ -57,19 +57,24 @@
 
     <string name="model_title">Voice model</string>
     <string name="model_name">Scicom-intl/Tiny-Malaysian-STT-Transducer</string>
-    <string name="model_scicom_v6">Scicom Tiny Malaysian STT (v6)</string>
-    <string name="model_scicom_v6_summary">Malay &amp; English code-switching · ~52 MB · cool on phone</string>
-    <string name="model_moonshine_tiny">Moonshine Tiny EN (INT8)</string>
-    <string name="model_moonshine_tiny_summary">Ultra-light English · ~124 MB · coolest &amp; fastest</string>
-    <string name="model_qwen3_asr">Qwen3-ASR 0.6B (INT8)</string>
-    <string name="model_qwen3_asr_summary">Multilingual incl. Malay &amp; English · ~600+ MB · runs warmer</string>
-    <string name="model_streaming_title">Scicom Tiny Malaysian STT (320 ms)</string>
-    <string name="model_streaming_summary">Streaming Malay &amp; English · ~52 MB · cool on phone</string>
+    <string name="model_scicom_v6">Scicom Tiny Malaysian STT</string>
+    <string name="model_scicom_v6_summary">Malay &amp; English code-switching · cool on phone</string>
+    <string name="model_scicom_v6_meta">v6 · ~52 MB</string>
+    <string name="model_moonshine_tiny">Moonshine Tiny EN</string>
+    <string name="model_moonshine_tiny_summary">Ultra-light English · coolest &amp; fastest</string>
+    <string name="model_moonshine_tiny_meta">INT8 · ~124 MB</string>
+    <string name="model_qwen3_asr">Qwen3-ASR 0.6B</string>
+    <string name="model_qwen3_asr_summary">Multilingual (Malay, English &amp; more) · runs warmer</string>
+    <string name="model_qwen3_asr_meta">INT8 · ~600+ MB</string>
+    <string name="model_streaming_title">Scicom Tiny Malaysian STT</string>
+    <string name="model_streaming_summary">Real-time streaming Malay &amp; English · cool on phone</string>
+    <string name="model_streaming_meta">320 ms · ~52 MB</string>
     <string name="model_status_active">Active</string>
     <string name="model_status_downloaded">Downloaded</string>
     <string name="model_summary_downloading_pct">Downloading… %1$d%%</string>
     <string name="model_summary_failed">Download failed</string>
     <string name="model_download">Download</string>
+    <string name="model_retry">Retry</string>
 
     <string name="keep_punctuation">Punctuation</string>
     <string name="keep_punctuation_summary">Keep commas and full stops.</string>

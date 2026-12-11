@@ -370,22 +370,48 @@ class SettingsActivity : Activity() {
                 if (selected) R.drawable.radio_row_checked else R.drawable.radio_row_unchecked,
             )
 
-            val (titleRes, summaryRes) = when (variant) {
-                ModelVariant.OFFLINE_V6 -> R.string.model_scicom_v6 to R.string.model_scicom_v6_summary
-                ModelVariant.MOONSHINE_TINY_EN -> R.string.model_moonshine_tiny to R.string.model_moonshine_tiny_summary
-                ModelVariant.QWEN3_ASR_0_6B -> R.string.model_qwen3_asr to R.string.model_qwen3_asr_summary
-                ModelVariant.STREAMING_320 -> R.string.model_streaming_title to R.string.model_streaming_summary
+            val (titleRes, summaryRes, metaRes) = when (variant) {
+                ModelVariant.OFFLINE_V6 -> Triple(
+                    R.string.model_scicom_v6,
+                    R.string.model_scicom_v6_summary,
+                    R.string.model_scicom_v6_meta,
+                )
+                ModelVariant.MOONSHINE_TINY_EN -> Triple(
+                    R.string.model_moonshine_tiny,
+                    R.string.model_moonshine_tiny_summary,
+                    R.string.model_moonshine_tiny_meta,
+                )
+                ModelVariant.QWEN3_ASR_0_6B -> Triple(
+                    R.string.model_qwen3_asr,
+                    R.string.model_qwen3_asr_summary,
+                    R.string.model_qwen3_asr_meta,
+                )
+                ModelVariant.STREAMING_320 -> Triple(
+                    R.string.model_streaming_title,
+                    R.string.model_streaming_summary,
+                    R.string.model_streaming_meta,
+                )
             }
             card.findViewById<TextView>(R.id.card_title).setText(titleRes)
             card.findViewById<TextView>(R.id.card_summary).setText(summaryRes)
 
+            val metaView = card.findViewById<TextView>(R.id.card_meta)
             val statusView = card.findViewById<TextView>(R.id.card_status)
-            val downloadBtn = card.findViewById<Button>(R.id.card_download)
+            val downloadBtn = card.findViewById<TextView>(R.id.card_download)
             val progressBar = card.findViewById<ProgressBar>(R.id.card_progress)
+
+            if (isFailed) {
+                metaView.setText(R.string.model_summary_failed)
+                metaView.setTextColor(getColor(R.color.record))
+            } else {
+                metaView.setText(metaRes)
+                metaView.setTextColor(getColor(R.color.text_muted))
+            }
 
             when {
                 isDownloading -> {
                     statusView.visibility = View.VISIBLE
+                    statusView.setBackgroundResource(R.drawable.bg_pill_muted)
                     statusView.text = getString(R.string.model_summary_downloading_pct, downloadPercent)
                     statusView.setTextColor(getColor(R.color.text_muted))
                     downloadBtn.visibility = View.GONE
@@ -394,21 +420,20 @@ class SettingsActivity : Activity() {
                 }
                 ready -> {
                     statusView.visibility = View.VISIBLE
+                    statusView.setBackgroundResource(
+                        if (selected) R.drawable.bg_pill_brand else R.drawable.bg_pill_muted,
+                    )
                     statusView.setText(if (selected) R.string.model_status_active else R.string.model_status_downloaded)
                     statusView.setTextColor(getColor(if (selected) R.color.brand else R.color.text_muted))
                     downloadBtn.visibility = View.GONE
                     progressBar.visibility = View.GONE
                 }
                 else -> {
-                    if (isFailed) {
-                        statusView.visibility = View.VISIBLE
-                        statusView.setText(R.string.model_summary_failed)
-                        statusView.setTextColor(getColor(R.color.record))
-                    } else {
-                        statusView.visibility = View.GONE
-                    }
+                    statusView.visibility = View.GONE
                     downloadBtn.visibility = View.VISIBLE
+                    downloadBtn.setText(if (isFailed) R.string.model_retry else R.string.model_download)
                     downloadBtn.isEnabled = downloadingVariant == null
+                    downloadBtn.alpha = if (downloadingVariant == null) 1f else 0.45f
                     progressBar.visibility = View.GONE
                 }
             }
