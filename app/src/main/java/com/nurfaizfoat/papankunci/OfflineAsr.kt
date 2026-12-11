@@ -1,5 +1,6 @@
 package com.nurfaizfoat.papankunci
 
+import com.k2fsa.sherpa.onnx.OfflineCohereTranscribeModelConfig
 import com.k2fsa.sherpa.onnx.OfflineModelConfig
 import com.k2fsa.sherpa.onnx.OfflineMoonshineModelConfig
 import com.k2fsa.sherpa.onnx.OfflineQwen3AsrModelConfig
@@ -57,6 +58,17 @@ class OfflineAsr(
                         decoder = File(modelDir, "decoder.int8.onnx").absolutePath
                         tokenizer = File(modelDir, "tokenizer").absolutePath
                     }
+                }
+
+                ModelKind.COHERE_TRANSCRIBE -> {
+                    cohereTranscribe = OfflineCohereTranscribeModelConfig().apply {
+                        encoder = File(modelDir, "encoder.onnx").absolutePath
+                        decoder = File(modelDir, "decoder.onnx").absolutePath
+                        language = "en"
+                        usePunct = true
+                        useItn = true
+                    }
+                    tokens = File(modelDir, "tokens.txt").absolutePath
                 }
             }
         }

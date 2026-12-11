@@ -66,6 +66,9 @@
     <string name="model_qwen3_asr">Qwen3-ASR 0.6B</string>
     <string name="model_qwen3_asr_summary">Multilingual (Malay, English &amp; more) · runs warmer</string>
     <string name="model_qwen3_asr_meta">INT8 · ~600+ MB</string>
+    <string name="model_cohere_nano">Cohere Transcribe 2.0 Nano</string>
+    <string name="model_cohere_nano_summary">High-accuracy English · punctuated · runs warmer</string>
+    <string name="model_cohere_nano_meta">INT4 · ~458 MB</string>
     <string name="model_streaming_title">Scicom Tiny Malaysian STT</string>
     <string name="model_streaming_summary">Real-time streaming Malay &amp; English · cool on phone</string>
     <string name="model_streaming_meta">320 ms · ~52 MB</string>

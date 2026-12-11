@@ -386,6 +386,11 @@ class SettingsActivity : Activity() {
                     R.string.model_qwen3_asr_summary,
                     R.string.model_qwen3_asr_meta,
                 )
+                ModelVariant.COHERE_TRANSCRIBE_NANO_EN -> Triple(
+                    R.string.model_cohere_nano,
+                    R.string.model_cohere_nano_summary,
+                    R.string.model_cohere_nano_meta,
+                )
                 ModelVariant.STREAMING_320 -> Triple(
                     R.string.model_streaming_title,
                     R.string.model_streaming_summary,

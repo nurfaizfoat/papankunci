@@ -31,7 +31,9 @@ class ModelStore(
 
     fun isReady(): Boolean = variant.files.all { name ->
         val file = File(dir, name)
-        val minimum = if (name.endsWith(".onnx")) MIN_ONNX_BYTES else MIN_TOKENS_BYTES
+        val minimum =
+            if (name.endsWith(".onnx") || name.endsWith(".onnx.data")) MIN_ONNX_BYTES
+            else MIN_TOKENS_BYTES
         file.isFile && file.length() >= minimum
     }
 

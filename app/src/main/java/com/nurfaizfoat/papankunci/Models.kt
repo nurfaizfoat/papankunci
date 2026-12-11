@@ -8,6 +8,7 @@ enum class ModelKind {
     ZIPFORMER_TRANSDUCER,
     MOONSHINE,
     QWEN3_ASR,
+    COHERE_TRANSCRIBE,
 }
 
 /**
@@ -59,6 +60,20 @@ enum class ModelVariant(
         ),
     ),
 
+    /** Cohere Transcribe 2.0 Nano (450M, INT4), configured for English. */
+    COHERE_TRANSCRIBE_NANO_EN(
+        directory = "models/cohere-transcribe-2.0-nano-int4",
+        baseUrl = "https://huggingface.co/Sporer/sherpa-onnx-cohere-transcribe-2.0-nano-int4/resolve/main/",
+        kind = ModelKind.COHERE_TRANSCRIBE,
+        files = listOf(
+            "encoder.onnx",
+            "encoder.onnx.data",
+            "decoder.onnx",
+            "decoder.onnx.data",
+            "tokens.txt",
+        ),
+    ),
+
     /** 320 ms streaming export, WER 13.8. Used by live dictation. */
     STREAMING_320(
         directory = "models/tiny-ms-streaming-320ms",
@@ -74,7 +89,7 @@ enum class ModelVariant(
         private const val KEY_OFFLINE_MODEL = "offline_model"
 
         val pushToTalkOptions: List<ModelVariant> =
-            listOf(OFFLINE_V6, MOONSHINE_TINY_EN, QWEN3_ASR_0_6B)
+            listOf(OFFLINE_V6, MOONSHINE_TINY_EN, COHERE_TRANSCRIBE_NANO_EN, QWEN3_ASR_0_6B)
 
         fun readOffline(context: Context): ModelVariant {
             val stored = context.getSharedPreferences(PapankunciImeService.PREFS, Context.MODE_PRIVATE)
