@@ -72,6 +72,7 @@ class SettingsActivity : Activity() {
     private lateinit var visualizerGlowColors: View
     private lateinit var visualizerColorsHelp: TextView
     private lateinit var modelCardsContainer: LinearLayout
+    private lateinit var hfTokenSection: View
     private lateinit var hfTokenRow: View
     private lateinit var hfTokenSummary: TextView
     private lateinit var punctuationRow: View
@@ -140,6 +141,7 @@ class SettingsActivity : Activity() {
         visualizerGlowColors = findViewById(R.id.visualizer_glow_colors)
         visualizerColorsHelp = findViewById(R.id.visualizer_colors_help)
         modelCardsContainer = findViewById(R.id.model_cards_container)
+        hfTokenSection = findViewById(R.id.hf_token_section)
         hfTokenRow = findViewById(R.id.hf_token_row)
         hfTokenSummary = findViewById(R.id.hf_token_summary)
         punctuationRow = findViewById(R.id.punctuation_row)
@@ -351,7 +353,7 @@ class SettingsActivity : Activity() {
     }
 
     private fun refreshModel() {
-        hfTokenRow.visibility = if (mode == DictationMode.PUSH_TO_TALK) View.VISIBLE else View.GONE
+        hfTokenSection.visibility = if (mode == DictationMode.PUSH_TO_TALK) View.VISIBLE else View.GONE
         val hfToken = HuggingFacePrefs.token(this)
         hfTokenSummary.text = if (hfToken.isEmpty()) {
             getString(R.string.hf_token_summary_missing)
