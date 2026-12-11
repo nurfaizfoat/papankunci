@@ -63,7 +63,7 @@ Download the prebuilt APK directly from this repository to sideload on your Andr
 - **Build:** Debug APK (signed with the debug key for direct sideloading; not from Google Play)
 - **Compatibility:** Android 11 (API 30) and above · `arm64-v8a`, `armeabi-v7a`
 - **Size:** ~58 MB (includes `sherpa-onnx` native libraries; the ~51 MB speech model is downloaded once inside the app)
-- **SHA-256:** `405943d41e2f804a7ba1dad29bf12bd342605590d64371eca3248026e95385d8`
+- **SHA-256:** `1763079acee7a1604343e9bb05473a1c6599eb868dfbe505b43aff0ce9bb787d`
 
 To install:
 1. Download `papankunci-v0.1.0-debug.apk` on your Android device.
