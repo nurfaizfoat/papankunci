@@ -72,6 +72,8 @@ class SettingsActivity : Activity() {
     private lateinit var visualizerGlowColors: View
     private lateinit var visualizerColorsHelp: TextView
     private lateinit var modelCardsContainer: LinearLayout
+    private lateinit var hfTokenRow: View
+    private lateinit var hfTokenSummary: TextView
     private lateinit var punctuationRow: View
     private lateinit var keepPunctuation: Switch
     private lateinit var keyboardPreview: KeyboardView
@@ -138,6 +140,8 @@ class SettingsActivity : Activity() {
         visualizerGlowColors = findViewById(R.id.visualizer_glow_colors)
         visualizerColorsHelp = findViewById(R.id.visualizer_colors_help)
         modelCardsContainer = findViewById(R.id.model_cards_container)
+        hfTokenRow = findViewById(R.id.hf_token_row)
+        hfTokenSummary = findViewById(R.id.hf_token_summary)
         punctuationRow = findViewById(R.id.punctuation_row)
         keepPunctuation = findViewById(R.id.keep_punctuation)
         keyboardPreview = findViewById(R.id.keyboard_preview)
@@ -217,6 +221,7 @@ class SettingsActivity : Activity() {
             }
         }
         punctuationRow.setOnClickListener { keepPunctuation.toggle() }
+        hfTokenRow.setOnClickListener { showHfTokenDialog() }
         personalWordsAddRow.setOnClickListener { showAddWord() }
         aiAutoPolishRow.setOnClickListener { aiAutoPolish.toggle() }
         aiApiKeyRow.setOnClickListener { showApiKeyDialog() }
@@ -346,6 +351,15 @@ class SettingsActivity : Activity() {
     }
 
     private fun refreshModel() {
+        hfTokenRow.visibility = if (mode == DictationMode.PUSH_TO_TALK) View.VISIBLE else View.GONE
+        val hfToken = HuggingFacePrefs.token(this)
+        hfTokenSummary.text = if (hfToken.isEmpty()) {
+            getString(R.string.hf_token_summary_missing)
+        } else {
+            getString(R.string.hf_token_summary_set, AiPrefs.mask(hfToken))
+        }
+        hfTokenSummary.setTextColor(getColor(R.color.text_muted))
+
         val variants = if (mode == DictationMode.PUSH_TO_TALK) {
             ModelVariant.pushToTalkOptions
         } else {
@@ -390,6 +404,11 @@ class SettingsActivity : Activity() {
                     R.string.model_cohere_nano,
                     R.string.model_cohere_nano_summary,
                     R.string.model_cohere_nano_meta,
+                )
+                ModelVariant.VOXNEXUS_24M_EN -> Triple(
+                    R.string.model_voxnexus_24m,
+                    R.string.model_voxnexus_24m_summary,
+                    R.string.model_voxnexus_24m_meta,
                 )
                 ModelVariant.STREAMING_320 -> Triple(
                     R.string.model_streaming_title,
@@ -483,6 +502,11 @@ class SettingsActivity : Activity() {
 
     private fun downloadModel(variant: ModelVariant) {
         if (downloadingVariant != null) return
+        if (variant.requiresHfToken && !HuggingFacePrefs.hasToken(this)) {
+            toast(getString(R.string.hf_token_needed))
+            showHfTokenDialog()
+            return
+        }
         val downloadStore = ModelStore(this, variant)
         downloadingVariant = variant
         downloadPercent = 0
@@ -879,22 +903,71 @@ class SettingsActivity : Activity() {
         },
     )
 
+    private fun showHfTokenDialog() {
+        showSecretDialog(
+            titleRes = R.string.hf_token_dialog_title,
+            existing = HuggingFacePrefs.token(this),
+            hintRes = R.string.hf_token_hint,
+            helpRes = R.string.hf_token_help,
+            noteRes = R.string.hf_token_note,
+            invalidRes = R.string.hf_token_invalid,
+            onSave = { HuggingFacePrefs.setToken(this, it) },
+            onRemove = { HuggingFacePrefs.setToken(this, "") },
+            onDismiss = { refreshModel() },
+        )
+    }
+
     /** The key dialog from the design: stored on device, never shown in full. */
     private fun showApiKeyDialog() {
-        val existing = AiPrefs.apiKey(this)
+        showSecretDialog(
+            titleRes = R.string.ai_api_key_dialog_title,
+            existing = AiPrefs.apiKey(this),
+            hintRes = R.string.ai_api_key_hint,
+            helpRes = R.string.ai_api_key_help,
+            noteRes = R.string.ai_api_key_note,
+            invalidRes = R.string.ai_api_key_invalid,
+            onSave = { AiPrefs.setApiKey(this, it) },
+            onRemove = {
+                AiPrefs.setApiKey(this, "")
+                // Auto-polish has nothing to run on without a key.
+                AiPrefs.setAutoPolish(this, false)
+            },
+            onDismiss = {
+                // Turning the switch on without saving a key leaves it off.
+                if (!AiPrefs.hasKey(this) && aiAutoPolish.isChecked) {
+                    aiAutoPolish.setOnCheckedChangeListener(null)
+                    aiAutoPolish.isChecked = false
+                    AiPrefs.setAutoPolish(this, false)
+                }
+                refreshAi()
+            },
+        )
+    }
+
+    private fun showSecretDialog(
+        titleRes: Int,
+        existing: String,
+        hintRes: Int,
+        helpRes: Int,
+        noteRes: Int,
+        invalidRes: Int,
+        onSave: (String) -> Unit,
+        onRemove: () -> Unit,
+        onDismiss: () -> Unit,
+    ) {
         val field = EditText(this).apply {
             setText(existing)
-            hint = getString(R.string.ai_api_key_hint)
+            hint = getString(hintRes)
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
             setSingleLine()
         }
         val help = TextView(this).apply {
-            text = getString(R.string.ai_api_key_help)
+            text = getString(helpRes)
             setTextColor(getColor(R.color.text_muted))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
         }
         val note = TextView(this).apply {
-            text = getString(R.string.ai_api_key_note)
+            text = getString(noteRes)
             setTextColor(getColor(R.color.text_muted))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
             setPadding(0, dp(8), 0, 0)
@@ -913,7 +986,7 @@ class SettingsActivity : Activity() {
             addView(note)
         }
         val dialog = AlertDialog.Builder(this)
-            .setTitle(R.string.ai_api_key_dialog_title)
+            .setTitle(titleRes)
             .setView(content)
             .setPositiveButton(R.string.ai_api_key_save, null)
             .setNegativeButton(android.R.string.cancel, null)
@@ -921,33 +994,23 @@ class SettingsActivity : Activity() {
             .create()
         dialog.setOnShowListener {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                val key = field.text.toString().trim()
-                if (key.isEmpty()) {
-                    toast(getString(R.string.ai_api_key_invalid))
+                val value = field.text.toString().trim()
+                if (value.isEmpty()) {
+                    toast(getString(invalidRes))
                 } else {
-                    AiPrefs.setApiKey(this, key)
+                    onSave(value)
                     dialog.dismiss()
                 }
             }
             dialog.getButton(AlertDialog.BUTTON_NEUTRAL).apply {
                 isEnabled = existing.isNotEmpty()
                 setOnClickListener {
-                    AiPrefs.setApiKey(this@SettingsActivity, "")
-                    // Auto-polish has nothing to run on without a key.
-                    AiPrefs.setAutoPolish(this@SettingsActivity, false)
+                    onRemove()
                     dialog.dismiss()
                 }
             }
         }
-        dialog.setOnDismissListener {
-            // Turning the switch on without saving a key leaves it off.
-            if (!AiPrefs.hasKey(this) && aiAutoPolish.isChecked) {
-                aiAutoPolish.setOnCheckedChangeListener(null)
-                aiAutoPolish.isChecked = false
-                AiPrefs.setAutoPolish(this, false)
-            }
-            refreshAi()
-        }
+        dialog.setOnDismissListener { onDismiss() }
         dialog.show()
     }
 

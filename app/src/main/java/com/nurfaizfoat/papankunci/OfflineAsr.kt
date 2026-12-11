@@ -33,12 +33,12 @@ class OfflineAsr(
             when (variant.kind) {
                 ModelKind.ZIPFORMER_TRANSDUCER -> {
                     transducer = OfflineTransducerModelConfig().apply {
-                        encoder = File(modelDir, "encoder.int8.onnx").absolutePath
-                        decoder = File(modelDir, "decoder.int8.onnx").absolutePath
-                        joiner = File(modelDir, "joiner.int8.onnx").absolutePath
+                        encoder = File(modelDir, variant.files[0]).absolutePath
+                        decoder = File(modelDir, variant.files[1]).absolutePath
+                        joiner = File(modelDir, variant.files[2]).absolutePath
                     }
-                    tokens = File(modelDir, "tokens.txt").absolutePath
-                    modelType = "zipformer"
+                    tokens = File(modelDir, variant.files[3]).absolutePath
+                    modelType = if (variant == ModelVariant.VOXNEXUS_24M_EN) "zipformer2" else "zipformer"
                 }
 
                 ModelKind.MOONSHINE -> {

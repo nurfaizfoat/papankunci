@@ -69,6 +69,10 @@ class ModelStore(
             readTimeout = READ_TIMEOUT_MS
             instanceFollowRedirects = true
             setRequestProperty("User-Agent", "papankunci/0.1")
+            if (variant.requiresHfToken) {
+                val token = HuggingFacePrefs.token(context)
+                if (token.isNotEmpty()) setRequestProperty("Authorization", "Bearer $token")
+            }
         }
         try {
             val code = connection.responseCode

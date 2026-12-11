@@ -22,6 +22,7 @@ enum class ModelVariant(
     val baseUrl: String,
     val kind: ModelKind,
     val files: List<String>,
+    val requiresHfToken: Boolean = false,
 ) {
     /** v6 (repository root), WER 9.6 whole-clip. Default for push-to-talk. */
     OFFLINE_V6(
@@ -74,6 +75,15 @@ enum class ModelVariant(
         ),
     ),
 
+    /** VoxNexus 24M English Zipformer2-Transducer (gated HF repo; requires token). */
+    VOXNEXUS_24M_EN(
+        directory = "models/voxnexus-asr-en-24m",
+        baseUrl = "https://huggingface.co/voxnexusai/VoxNexus-ASR-en-24M-v1/resolve/main/offline-int8/",
+        kind = ModelKind.ZIPFORMER_TRANSDUCER,
+        files = listOf("encoder.onnx", "decoder.onnx", "joiner.onnx", "tokens.txt"),
+        requiresHfToken = true,
+    ),
+
     /** 320 ms streaming export, WER 13.8. Used by live dictation. */
     STREAMING_320(
         directory = "models/tiny-ms-streaming-320ms",
@@ -89,7 +99,7 @@ enum class ModelVariant(
         private const val KEY_OFFLINE_MODEL = "offline_model"
 
         val pushToTalkOptions: List<ModelVariant> =
-            listOf(OFFLINE_V6, MOONSHINE_TINY_EN, COHERE_TRANSCRIBE_NANO_EN, QWEN3_ASR_0_6B)
+            listOf(OFFLINE_V6, MOONSHINE_TINY_EN, VOXNEXUS_24M_EN, COHERE_TRANSCRIBE_NANO_EN, QWEN3_ASR_0_6B)
 
         fun readOffline(context: Context): ModelVariant {
             val stored = context.getSharedPreferences(PapankunciImeService.PREFS, Context.MODE_PRIVATE)
@@ -105,6 +115,30 @@ enum class ModelVariant(
                 .apply()
         }
     }
+}
+
+/**
+ * Optional Hugging Face access token for gated model downloads (such as
+ * VoxNexus 24M). Stored in the same backup-excluded `papankunci_secrets`
+ * file as the OpenAI key.
+ */
+object HuggingFacePrefs {
+    private const val SECRETS = "papankunci_secrets"
+    private const val KEY_HF_TOKEN = "huggingface_token"
+
+    fun token(context: Context): String =
+        context.getSharedPreferences(SECRETS, Context.MODE_PRIVATE)
+            .getString(KEY_HF_TOKEN, null)
+            .orEmpty()
+
+    fun setToken(context: Context, token: String) {
+        val cleaned = token.trim()
+        context.getSharedPreferences(SECRETS, Context.MODE_PRIVATE).edit().apply {
+            if (cleaned.isEmpty()) remove(KEY_HF_TOKEN) else putString(KEY_HF_TOKEN, cleaned)
+        }.apply()
+    }
+
+    fun hasToken(context: Context): Boolean = token(context).isNotEmpty()
 }
 
 /** How the microphone key turns speech into text. */
