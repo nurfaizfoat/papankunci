@@ -36,6 +36,18 @@ is offered first: Apply replaces the original, × keeps it.
 | Model | `Scicom-intl/Tiny-Malaysian-STT-Transducer`, v6 root or `streaming/320ms`, ~51 MB int8 |
 | Runtime | `sherpa-onnx` Android AAR (JitPack), offline or streaming recognizer, 1 thread |
 
+## Features
+
+- **100% On-Device Malay/English Voice Typing** — Powered by **Scicom Tiny Malaysian STT** via `sherpa-onnx` for Malaysian Malay/English code-switching. Audio never leaves your phone, with no cloud dependency and no always-on background listening.
+- **Push-to-Talk & Live Words Modes** — Hold to talk for high-accuracy whole-clip transcription (v6, WER 9.6, up to 30s), or switch to Live words for real-time 320 ms streaming partials as you speak.
+- **Customizable Voice Visualizers** — Pick **Dot matrix**, **Wave**, or **Glow** in the voice bar, each with independent foreground/background colours (and a 4-colour border blend for Glow).
+- **Dark Mode & System Theme** — Follow your system theme automatically or switch between Light and Dark mode at any time.
+- **410 Emoji with Recents** — Built-in emoji picker across 9 categories with swipe-with-dots paging, bottom category tabs, and a Recents tab that remembers your latest picks.
+- **Full Symbols & Long-Press Alternates** — `?123` symbols page with long-press popups on dotted keys for currencies (`€ £ ¥ ¢ ₹ ₩`), math & logic (`± × ÷ ≈ ≠ ≤ ≥ √ π ∞`), dashes (`– —`), brackets (`[ ] { } \ |`), curly quotes, `¡ ¿`, `… •`, and more.
+- **Optional AI Polish (`✦`)** — Add your own OpenAI key to polish dictated sentences or the line you're writing in **Natural**, **Formal**, or **Casual** style—shown as a non-destructive **Apply / ×** suggestion.
+- **Personal Words Dictionary** — Add `heard → written` pairs (e.g., `Omachi → Omarchy`) so names and custom terms are automatically corrected in both push-to-talk and live partials.
+- **Fast, Familiar & Accessible** — Gboard-style 4-row layout, multi-touch key tracking, haptic tap, magnified key previews, repeating backspace, smart Enter actions (`Search` / `Send` / `Go` / `Next` / `Done`), context-aware spacing/capitalization, and full TalkBack support.
+
 ## Download
 
 [![Download APK](https://img.shields.io/badge/Download-APK-111827?style=flat-square&logo=github)](https://github.com/nurfaizfoat/papankunci/raw/main/releases/papankunci-v0.1.0-debug.apk)
