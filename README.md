@@ -1,7 +1,7 @@
 # Papankunci
 
 <p align="center">
-  <img src="assets/keyboard.png" alt="Papankunci keyboard" width="720" />
+  <img src="assets/keyboard.png" alt="Papankunci keyboard" width="838" />
 </p>
 
 An Android keyboard that types what you say, in Malaysian Malay/English code-switching,
